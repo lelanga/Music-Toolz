@@ -6,7 +6,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 # Static MSVC runtime: no VC++ redistributable needed on Windows.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(FourfoldFM VERSION 1.0.0 LANGUAGES C CXX)
+project(EEzyFM VERSION 2.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -38,12 +38,12 @@ if(VST2_SDK_PATH)
     list(APPEND FORMATS VST)
 endif()
 
-juce_add_plugin(FourfoldFM
-    PRODUCT_NAME "Fourfold FM"
-    COMPANY_NAME "Fourfold Audio"
-    BUNDLE_ID com.fourfoldaudio.fourfoldfm
-    PLUGIN_MANUFACTURER_CODE Ffld
-    PLUGIN_CODE Ff4m
+juce_add_plugin(EEzyFM
+    PRODUCT_NAME "EEzy FM"
+    COMPANY_NAME "lelanga"
+    BUNDLE_ID com.lelanga.eezyfm
+    PLUGIN_MANUFACTURER_CODE Llng
+    PLUGIN_CODE Ezfm
     FORMATS ${FORMATS}
     IS_SYNTH TRUE
     NEEDS_MIDI_INPUT TRUE
@@ -56,17 +56,17 @@ juce_add_plugin(FourfoldFM
     VST2_CATEGORY kPlugCategSynth
     HARDENED_RUNTIME_ENABLED TRUE)
 
-target_sources(FourfoldFM PRIVATE
+target_sources(EEzyFM PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp)
 
-target_compile_definitions(FourfoldFM PUBLIC
+target_compile_definitions(EEzyFM PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
-target_link_libraries(FourfoldFM
+target_link_libraries(EEzyFM
     PRIVATE juce::juce_audio_utils juce::juce_dsp
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
@@ -74,9 +74,9 @@ target_link_libraries(FourfoldFM
 if(APPLE)
     add_custom_target(install_plugins
         COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/install_mac.sh" "${CMAKE_BINARY_DIR}" "$<CONFIG>"
-        DEPENDS FourfoldFM_All VERBATIM)
+        DEPENDS EEzyFM_All VERBATIM)
 elseif(WIN32)
     add_custom_target(install_plugins
         COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_SOURCE_DIR}/scripts/install_windows.ps1" -BuildDir "${CMAKE_BINARY_DIR}" -Config "$<CONFIG>"
-        DEPENDS FourfoldFM_All VERBATIM)
+        DEPENDS EEzyFM_All VERBATIM)
 endif()

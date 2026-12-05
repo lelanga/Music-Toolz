@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_dsp/juce_dsp.h>
 
-namespace ff
+namespace ez
 {
 // Stereo cross-feedback ("ping-pong") delay with a damped feedback path.
 class StereoDelay
@@ -54,4 +54,30 @@ private:
     float damp[2] {};
     juce::SmoothedValue<float> time;
 };
-} // namespace ff
+
+// Soft-clip saturation (rational tanh approximation) with dry/wet mix and level compensation.
+class Saturator
+{
+public:
+    void process (juce::AudioBuffer<float>& io, float driveDb, float mix) const noexcept
+    {
+        if (mix <= 0.0f) return;
+        const float drive = juce::Decibels::decibelsToGain (driveDb);
+        const float makeup = 1.0f / std::pow (drive, 0.6f);
+        for (int c = 0; c < io.getNumChannels(); ++c)
+        {
+            auto* x = io.getWritePointer (c);
+            for (int i = 0; i < io.getNumSamples(); ++i)
+                x[i] += mix * (shape (x[i] * drive) * makeup - x[i]);
+        }
+    }
+
+private:
+    static float shape (float x) noexcept
+    {
+        x = juce::jlimit (-3.0f, 3.0f, x);
+        const float x2 = x * x;
+        return x * (27.0f + x2) / (27.0f + 9.0f * x2);
+    }
+};
+} // namespace ez

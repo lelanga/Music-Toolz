@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installs Fourfold FM for the current user: copies bundles, strips quarantine,
+# Installs EEzy FM for the current user: copies bundles, strips quarantine,
 # ad-hoc signs, and refreshes the Audio Unit cache.
 # Usage: scripts/install_mac.sh [build-dir] [config]   (defaults: build Release)
 set -euo pipefail
 
 BUILD_DIR="${1:-build}"
 CONFIG="${2:-Release}"
-ART="$BUILD_DIR/FourfoldFM_artefacts/$CONFIG"
+ART="$BUILD_DIR/EEzyFM_artefacts/$CONFIG"
 PLUGINS="$HOME/Library/Audio/Plug-Ins"
 
 [[ "$(uname)" == "Darwin" ]] || { echo "error: macOS only" >&2; exit 1; }
@@ -27,12 +27,12 @@ install_bundle() { # $1 = source bundle, $2 = destination folder
     installed=$((installed + 1))
 }
 
-install_bundle "$ART/VST3/Fourfold FM.vst3"      "$PLUGINS/VST3"
-install_bundle "$ART/AU/Fourfold FM.component"   "$PLUGINS/Components"
-install_bundle "$ART/VST/Fourfold FM.vst"        "$PLUGINS/VST"   # only if built with VST2_SDK_PATH
+install_bundle "$ART/VST3/EEzy FM.vst3"      "$PLUGINS/VST3"
+install_bundle "$ART/AU/EEzy FM.component"   "$PLUGINS/Components"
+install_bundle "$ART/VST/EEzy FM.vst"        "$PLUGINS/VST"   # only if built with VST2_SDK_PATH
 
 [[ $installed -gt 0 ]] || { echo "error: no plug-in bundles found in $ART" >&2; exit 1; }
 
 # Make Logic/GarageBand rescan Audio Units.
 killall -9 AudioComponentRegistrar 2>/dev/null || true
-echo "Done. Validate the AU with: auval -v aumu Ff4m Ffld"
+echo "Done. Validate the AU with: auval -v aumu Ezfm Llng"

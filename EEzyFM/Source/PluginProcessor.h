@@ -2,10 +2,10 @@
 #include "FMEngine.h"
 #include "Effects.h"
 
-class FourfoldProcessor : public juce::AudioProcessor
+class EEzyProcessor : public juce::AudioProcessor
 {
 public:
-    FourfoldProcessor();
+    EEzyProcessor();
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -20,6 +20,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
+    bool supportsMPE() const override { return true; }
     double getTailLengthSeconds() const override { return 4.0; }
 
     int getNumPrograms() override;
@@ -31,42 +32,60 @@ public:
     void getStateInformation (juce::MemoryBlock&) override;
     void setStateInformation (const void*, int) override;
 
+    // Lock-free UI feeds: output scope (mono) and peak meter.
+    static constexpr int kScopeSize = 1024;
+    void copyScope (std::array<float, kScopeSize>& dest) const noexcept;
+    float getAndResetPeak() noexcept { return peak.exchange (0.0f); }
+    int getActiveVoiceCount() const noexcept { return activeVoices.load(); }
+
     juce::AudioProcessorValueTreeState apvts;
 
 private:
     struct OpParams { std::atomic<float> *ratio, *fine, *level, *vel, *attack, *decay, *sustain, *release; };
+    struct ChannelState { float bendSemis = 0.0f, pressure = 0.0f, timbre = 0.5f; };
 
     void updateSnapshot();
     void handleMidi (const juce::MidiMessage&);
-    void noteOn (int note, float velocity);
-    void noteOff (int note);
+    void noteOn (int note, int channel, float velocity);
+    void noteOff (int note, int channel);
     void renderVoices (float* out, int numSamples);
     void allVoicesOff();
+    void resetChannels();
+    ez::NoteExpression expressionFor (int channel) const noexcept;
+    bool isMemberChannel (int channel) const noexcept { return mpeEnabled && channel > 1; }
 
-    std::array<OpParams, ff::kNumOps> opParams {};
+    std::array<OpParams, ez::kNumOps> opParams {};
     std::atomic<float> *pAlgo, *pFeedback, *pVoices, *pMode, *pGlide, *pBend, *pFltType, *pCutoff, *pRes,
-                       *pDlyTime, *pDlyFb, *pDlyMix, *pRevSize, *pRevDamp, *pRevMix, *pGain, *pCeiling;
+                       *pDlyTime, *pDlyFb, *pDlyMix, *pRevSize, *pRevDamp, *pRevMix, *pGain, *pCeiling,
+                       *pSatDrive, *pSatMix, *pChRate, *pChDepth, *pChMix, *pMpeOn, *pMpeBend, *pMpePress, *pMpeTimbre;
 
-    ff::PatchSnapshot patch;
-    std::array<ff::Voice, ff::kMaxVoices> voices;
-    std::array<bool, ff::kMaxVoices> sustainedByPedal {};
+    ez::PatchSnapshot patch;
+    std::array<ez::Voice, ez::kMaxVoices> voices;
+    std::array<bool, ez::kMaxVoices> sustainedByPedal {};
+    std::array<ChannelState, 17> channels {}; // index = MIDI channel 1..16
     juce::Array<int> monoNoteStack;
-    float lastVelocity = 1.0f, bendRatio = 1.0f, bendNormalised = 0.0f;
-    bool sustainPedal = false;
-    int numVoices = 8;
-    ff::VoiceMode mode = ff::VoiceMode::poly;
+    float lastVelocity = 1.0f, lastNoteHz = 0.0f;
+    float globalBendRange = 2.0f, mpeBendRange = 48.0f, pressureAmt = 0.5f, timbreAmt = 0.5f;
+    bool sustainPedal = false, mpeEnabled = true;
+    int numVoices = 8, lastChannel = 1;
+    ez::VoiceMode mode = ez::VoiceMode::poly;
     uint64_t noteStamp = 0;
 
     juce::AudioBuffer<float> monoBuffer;
+    ez::Saturator saturator;
     juce::dsp::StateVariableTPTFilter<float> filter;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> cutoff;
-    ff::StereoDelay delay;
+    juce::dsp::Chorus<float> chorus;
+    ez::StereoDelay delay;
     juce::Reverb reverb;
     juce::dsp::Gain<float> outGain;
     juce::dsp::Limiter<float> limiter;
     double sampleRate = 44100.0;
 
+    std::array<std::atomic<float>, kScopeSize> scope {};
+    std::atomic<int> scopeWrite { 0 }, activeVoices { 0 };
+    std::atomic<float> peak { 0.0f };
     std::atomic<int> currentProgram { 0 };
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FourfoldProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EEzyProcessor)
 };

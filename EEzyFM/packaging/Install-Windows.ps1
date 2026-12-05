@@ -1,4 +1,4 @@
-# Fourfold FM installer for Windows. Installs the VST3 next to this script into
+# EEzy FM installer for Windows. Installs the VST3 next to this script into
 # C:\Program Files\Common Files\VST3. Asks for administrator rights if needed.
 $ErrorActionPreference = "Stop"
 $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -7,11 +7,11 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     exit
 }
 try {
-    $src = Join-Path $PSScriptRoot "Fourfold FM.vst3"
-    if (-not (Test-Path $src)) { throw "Fourfold FM.vst3 not found next to this script. Extract the whole zip first." }
+    $src = Join-Path $PSScriptRoot "EEzy FM.vst3"
+    if (-not (Test-Path $src)) { throw "EEzy FM.vst3 not found next to this script. Extract the whole zip first." }
     $vst3Dir = Join-Path $env:CommonProgramFiles "VST3"
     New-Item -ItemType Directory -Force -Path $vst3Dir | Out-Null
-    $dest = Join-Path $vst3Dir "Fourfold FM.vst3"
+    $dest = Join-Path $vst3Dir "EEzy FM.vst3"
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
     Copy-Item -Recurse -Force $src $dest
     Get-ChildItem -Recurse -File $dest | Unblock-File

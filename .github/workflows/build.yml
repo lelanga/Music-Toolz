@@ -12,7 +12,7 @@ permissions:
 
 defaults:
   run:
-    working-directory: FourfoldFM
+    working-directory: EEzyFM
 
 jobs:
   macos:
@@ -28,8 +28,8 @@ jobs:
 
       - name: Check architectures
         run: |
-          for bin in "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3/Contents/MacOS/Fourfold FM" \
-                     "build/FourfoldFM_artefacts/Release/AU/Fourfold FM.component/Contents/MacOS/Fourfold FM"; do
+          for bin in "build/EEzyFM_artefacts/Release/VST3/EEzy FM.vst3/Contents/MacOS/EEzy FM" \
+                     "build/EEzyFM_artefacts/Release/AU/EEzy FM.component/Contents/MacOS/EEzy FM"; do
             lipo -info "$bin"
             lipo "$bin" -verify_arch arm64 x86_64
           done
@@ -38,25 +38,25 @@ jobs:
         run: |
           bash scripts/install_mac.sh build Release
           sleep 5
-          auval -v aumu Ff4m Ffld
+          auval -v aumu Ezfm Llng
 
       - name: pluginval (VST3 + AU)
         run: |
           curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
           unzip -q pluginval.zip
           PV=pluginval.app/Contents/MacOS/pluginval
-          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/VST3/Fourfold FM.vst3"
-          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/Components/Fourfold FM.component"
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/VST3/EEzy FM.vst3"
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/Components/EEzy FM.component"
 
       - name: Package
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="dev-${GITHUB_SHA::7}"
-          DIR="dist/FourfoldFM-$VERSION-macOS"
+          DIR="dist/EEzyFM-$VERSION-macOS"
           mkdir -p "$DIR"
-          ditto "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3" "$DIR/Fourfold FM.vst3"
-          ditto "build/FourfoldFM_artefacts/Release/AU/Fourfold FM.component" "$DIR/Fourfold FM.component"
-          codesign --force --deep --sign - "$DIR/Fourfold FM.vst3" "$DIR/Fourfold FM.component"
+          ditto "build/EEzyFM_artefacts/Release/VST3/EEzy FM.vst3" "$DIR/EEzy FM.vst3"
+          ditto "build/EEzyFM_artefacts/Release/AU/EEzy FM.component" "$DIR/EEzy FM.component"
+          codesign --force --deep --sign - "$DIR/EEzy FM.vst3" "$DIR/EEzy FM.component"
           cp packaging/Install-Mac.command packaging/INSTALL.txt LICENSE "$DIR/"
           chmod +x "$DIR/Install-Mac.command"
           (cd dist && ditto -c -k --keepParent "$(basename "$DIR")" "$(basename "$DIR").zip")
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: FourfoldFM/dist/*.zip
+          path: EEzyFM/dist/*.zip
 
   windows:
     runs-on: windows-latest
@@ -82,7 +82,7 @@ jobs:
         run: |
           Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pv
-          $plugin = Resolve-Path "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3"
+          $plugin = Resolve-Path "build/EEzyFM_artefacts/Release/VST3/EEzy FM.vst3"
           $p = Start-Process -FilePath pv/pluginval.exe -ArgumentList @("--strictness-level", "5", "--skip-gui-tests", "--validate", "`"$plugin`"") -Wait -PassThru -NoNewWindow
           if ($p.ExitCode -ne 0) { throw "pluginval failed with exit code $($p.ExitCode)" }
 
@@ -90,16 +90,16 @@ jobs:
         shell: pwsh
         run: |
           $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "dev-" + $env:GITHUB_SHA.Substring(0, 7) }
-          $dir = "dist/FourfoldFM-$version-Windows-x64"
+          $dir = "dist/EEzyFM-$version-Windows-x64"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          Copy-Item -Recurse "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3" "$dir/"
+          Copy-Item -Recurse "build/EEzyFM_artefacts/Release/VST3/EEzy FM.vst3" "$dir/"
           Copy-Item packaging/Install-Windows.ps1, packaging/Install-Windows.bat, packaging/INSTALL.txt, LICENSE "$dir/"
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: FourfoldFM/dist/*.zip
+          path: EEzyFM/dist/*.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -121,4 +121,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" \
-            --title "Fourfold FM $GITHUB_REF_NAME" --generate-notes
+            --title "EEzy FM $GITHUB_REF_NAME" --generate-notes

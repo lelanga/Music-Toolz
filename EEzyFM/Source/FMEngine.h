@@ -2,7 +2,7 @@
 #include "Params.h"
 #include <cmath>
 
-namespace ff
+namespace ez
 {
 // ---- Sine lookup (cycles in [0,1), linear interpolation) ---------------------
 class SineTable
@@ -94,6 +94,9 @@ struct PatchSnapshot
 };
 
 // ---- Voice ------------------------------------------------------------------
+// Per-note expression (MPE or global): pitch multiplier and FM "brightness" scale.
+struct NoteExpression { float pitchRatio = 1.0f, brightness = 1.0f; };
+
 class Voice
 {
 public:
@@ -110,18 +113,21 @@ public:
         phases.fill (0.0f);
         fbHist[0] = fbHist[1] = 0.0f;
         note = -1;
-        held = false;
+        held = active = false;
     }
 
-    void start (int midiNote, float velocity, bool retrigger, float glideSeconds, uint64_t stamp) noexcept
+    // fromHz > 0 glides from that pitch (portamento); otherwise starts at the note pitch.
+    void start (int midiNote, int midiChannel, float velocity, bool retrigger, float glideSeconds, float fromHz, uint64_t stamp) noexcept
     {
-        const bool wasActive = isActive();
+        const bool wasActive = active;
         note = midiNote;
-        held = true;
+        channel = midiChannel;
+        held = active = true;
         age = stamp;
         targetHz = noteHz (midiNote);
-        if (! wasActive || glideSeconds <= 0.0f) currentHz = targetHz;
-        glideCoef = glideSeconds <= 0.0f ? 0.0f : std::exp (-1.0f / (glideSeconds * 0.25f * (float) sampleRate));
+        const bool glide = glideSeconds > 0.0f && (wasActive || fromHz > 0.0f);
+        currentHz = glide ? (wasActive ? currentHz : fromHz) : targetHz;
+        glideCoef = glide ? std::exp (-1.0f / (glideSeconds * 0.25f * (float) sampleRate)) : 0.0f;
 
         if (retrigger || ! wasActive)
         {
@@ -132,76 +138,89 @@ public:
     }
 
     void release() noexcept { held = false; for (auto& e : envs) e.noteOff(); }
-    bool isActive() const noexcept { return envs[0].isActive() || envs[1].isActive() || envs[2].isActive() || envs[3].isActive(); }
+    bool isActive() const noexcept { return active; }
     bool isHeld() const noexcept { return held; }
     int getNote() const noexcept { return note; }
+    int getChannel() const noexcept { return channel; }
     uint64_t getAge() const noexcept { return age; }
+    float getCurrentHz() const noexcept { return currentHz; }
 
-    // Adds into out (mono). bendRatio: pitch-bend frequency multiplier.
-    void render (const PatchSnapshot& p, float bendRatio, float* out, int numSamples) noexcept
+    // Adds into out (mono).
+    void render (const PatchSnapshot& p, const NoteExpression& ex, float* out, int numSamples) noexcept
     {
+        const auto& a = *p.algo;
+        int liveMask = 0; // operators with non-zero output gain; silent ones are skipped entirely
         for (int i = 0; i < kNumOps; ++i)
         {
-            envs[(size_t) i].set (p.ops[(size_t) i].env);
-            const float vs = p.ops[(size_t) i].velSens;
-            opGain[(size_t) i] = p.ops[(size_t) i].level * (1.0f - vs + vs * vel);
+            const auto idx = (size_t) i;
+            envs[idx].set (p.ops[idx].env);
+            const float vs = p.ops[idx].velSens;
+            const bool carrier = (a.carrierMask >> i) & 1u;
+            opGain[idx] = p.ops[idx].level * (1.0f - vs + vs * vel) * (carrier ? 1.0f : ex.brightness);
+            if (opGain[idx] > 0.0f) liveMask |= 1 << i;
         }
 
-        const auto& a = *p.algo;
-        const int numCarriers = juce::jmax (1, (int) countBits (a.carrierMask));
+        const int numCarriers = juce::jmax (1, countBits (a.carrierMask));
         const float outScale = 1.0f / (float) numCarriers;
         const float fbAmt = p.feedback * p.feedback * 0.5f; // in cycles; squared for finer control
-        const float invSr = 1.0f / (float) sampleRate;
+        const float pitchScale = ex.pitchRatio / (float) sampleRate;
+        std::array<float, kNumOps> inc {};
+        for (size_t i = 0; i < (size_t) kNumOps; ++i) inc[i] = p.ops[i].ratio * p.ops[i].fineMul;
 
         for (int s = 0; s < numSamples; ++s)
         {
-            currentHz = targetHz + (currentHz - targetHz) * glideCoef;
-            const float baseInc = currentHz * bendRatio * invSr;
+            if (glideCoef > 0.0f)
+            {
+                currentHz = targetHz + (currentHz - targetHz) * glideCoef;
+                if (std::abs (currentHz - targetHz) < 1.0e-3f) { currentHz = targetHz; glideCoef = 0.0f; }
+            }
+            const float baseInc = currentHz * pitchScale;
 
             std::array<float, kNumOps> o {};
             float mix = 0.0f;
             for (int i = kNumOps - 1; i >= 0; --i)
             {
                 const auto idx = (size_t) i;
+                const float env = envs[idx].next();
+                if (! ((liveMask >> i) & 1)) continue;
+
                 float mod = 0.0f;
                 for (int j = i + 1; j < kNumOps; ++j)
                     if (a.modMask[idx] & (1u << j)) mod += o[(size_t) j];
                 if (i == kNumOps - 1)
                     mod += fbAmt * (fbHist[0] + fbHist[1]);
 
-                const float env = envs[idx].next();
                 o[idx] = SineTable::lookup (phases[idx] + mod * kModDepth) * env * opGain[idx];
+                phases[idx] += baseInc * inc[idx];
+                phases[idx] -= (float) (int) phases[idx];
 
-                phases[idx] += baseInc * p.ops[idx].ratio * p.ops[idx].fineMul;
-                phases[idx] -= std::floor (phases[idx]);
-
-                if (a.carrierMask & (1u << i)) mix += o[idx];
+                if ((a.carrierMask >> i) & 1u) mix += o[idx];
             }
             fbHist[1] = fbHist[0];
             fbHist[0] = o[kNumOps - 1];
             out[s] += mix * outScale;
         }
 
-        // Voice ends when every audible (carrier) envelope has finished.
+        // Voice ends when every audible (carrier with gain) envelope has finished.
         bool anyCarrier = false;
         for (int i = 0; i < kNumOps; ++i)
-            if ((a.carrierMask & (1u << i)) && envs[(size_t) i].isActive()) anyCarrier = true;
+            if (((a.carrierMask & liveMask) >> i) & 1 && envs[(size_t) i].isActive()) anyCarrier = true;
         if (! anyCarrier) reset();
     }
 
 private:
     static constexpr float kModDepth = 1.5f; // max phase deviation in cycles per unit of modulator output
 
-    static unsigned countBits (unsigned v) noexcept { unsigned c = 0; for (; v; v &= v - 1) ++c; return c; }
-    static float noteHz (int n) noexcept { return 440.0f * std::pow (2.0f, (float) (n - 69) / 12.0f); }
+    static int countBits (unsigned v) noexcept { int c = 0; for (; v; v &= v - 1) ++c; return c; }
+    static float noteHz (int n) noexcept { return 440.0f * std::exp2 ((float) (n - 69) / 12.0f); }
 
     double sampleRate = 44100.0;
     std::array<Envelope, kNumOps> envs;
     std::array<float, kNumOps> phases {}, opGain {};
     float fbHist[2] {};
     float vel = 1.0f, currentHz = 440.0f, targetHz = 440.0f, glideCoef = 0.0f;
-    int note = -1;
-    bool held = false;
+    int note = -1, channel = 1;
+    bool held = false, active = false;
     uint64_t age = 0;
 };
-} // namespace ff
+} // namespace ez

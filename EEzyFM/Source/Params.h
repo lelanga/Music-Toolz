@@ -2,7 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
 
-namespace ff
+namespace ez
 {
 constexpr int kNumOps = 4;
 constexpr int kMaxVoices = 16;
@@ -54,6 +54,15 @@ namespace id
     inline constexpr const char* revSize   = "revSize";
     inline constexpr const char* revDamp   = "revDamp";
     inline constexpr const char* revMix    = "revMix";
+    inline constexpr const char* satDrive  = "satDrive";
+    inline constexpr const char* satMix    = "satMix";
+    inline constexpr const char* chRate    = "chorusRate";
+    inline constexpr const char* chDepth   = "chorusDepth";
+    inline constexpr const char* chMix     = "chorusMix";
+    inline constexpr const char* mpeOn     = "mpeOn";
+    inline constexpr const char* mpeBend   = "mpeBendRange";
+    inline constexpr const char* mpePress  = "mpePressure";
+    inline constexpr const char* mpeTimbre = "mpeTimbre";
     inline constexpr const char* gain      = "gain";
     inline constexpr const char* ceiling   = "ceiling";
 }
@@ -69,7 +78,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
         auto toText = [unit] (float v, int)
         {
-            if (unit == "Hz") return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : String (roundToInt (v)) + " Hz";
+            if (unit == "Hz") return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : String (v, v < 10.0f ? 2 : 0) + " Hz";
             if (unit == "s")  return v < 1.0f ? String (v * 1000.0f, v < 0.01f ? 1 : 0) + " ms" : String (v, 2) + " s";
             return String (v, std::abs (v) >= 10.0f ? 1 : 2) + (unit.isEmpty() ? String() : " " + unit);
         };
@@ -117,8 +126,20 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (fl (id::revDamp, "Reverb Damping", { 0.0f, 1.0f }, 0.5f));
     l.add (fl (id::revMix, "Reverb Mix", { 0.0f, 1.0f }, 0.0f));
 
+    l.add (std::make_unique<AudioParameterBool> (pid (id::mpeOn), "MPE", true));
+    l.add (std::make_unique<AudioParameterInt> (pid (id::mpeBend), "MPE Bend Range", 1, 96, 48));
+    l.add (fl (id::mpePress, "Pressure > FM", { 0.0f, 1.0f }, 0.5f));
+    l.add (fl (id::mpeTimbre, "Timbre > FM", { 0.0f, 1.0f }, 0.5f));
+
+    l.add (fl (id::satDrive, "Saturation Drive", { 0.0f, 24.0f, 0.1f }, 6.0f, "dB"));
+    l.add (fl (id::satMix, "Saturation Mix", { 0.0f, 1.0f }, 0.0f));
+
+    l.add (fl (id::chRate, "Chorus Rate", skewed (0.05f, 5.0f, 0.8f), 0.6f, "Hz"));
+    l.add (fl (id::chDepth, "Chorus Depth", { 0.0f, 1.0f }, 0.4f));
+    l.add (fl (id::chMix, "Chorus Mix", { 0.0f, 1.0f }, 0.0f));
+
     l.add (fl (id::gain, "Output Gain", { -36.0f, 12.0f, 0.1f }, -6.0f, "dB"));
     l.add (fl (id::ceiling, "Limiter Ceiling", { -12.0f, 0.0f, 0.1f }, -0.3f, "dB"));
     return l;
 }
-} // namespace ff
+} // namespace ez

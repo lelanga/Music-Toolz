@@ -1,5 +1,5 @@
-Fourfold FM - installation
-==========================
+EEzy FM by lelanga - installation
+=====================================
 
 macOS (12 Monterey or later, Apple Silicon and Intel)
 -----------------------------------------------------
@@ -23,9 +23,14 @@ Finding it in your DAW
 ----------------------
 Ableton Live: Settings > Plug-Ins > turn on "Use Audio Units" (Mac) and
 "Use VST3 Plug-in System Folders", click Rescan, then look under
-Plug-Ins > Fourfold Audio > Fourfold FM.
+Plug-Ins > lelanga > EEzy FM.
 FL Studio: Options > Manage plugins > Find plugins.
-Logic Pro: Instrument slot > AU Instruments > Fourfold Audio > Fourfold FM.
+Logic Pro: Instrument slot > AU Instruments > lelanga > EEzy FM.
 
-Fourfold FM is free software under the GNU AGPL v3. Source code:
+MPE controllers: MPE is on by default. In Ableton, right-click the
+EEzy FM device title bar > Enable MPE Mode.
+
+Full guide: https://github.com/lelanga/Music-Toolz/tree/main/EEzyFM#installation-guide
+
+EEzy FM is free software under the GNU AGPL v3. Source code:
 https://github.com/lelanga/Music-Toolz

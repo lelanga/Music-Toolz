@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fourfold FM installer for macOS. Installs the plug-ins next to this script for the current user.
+# EEzy FM installer for macOS. Installs the plug-ins next to this script for the current user.
 # Gatekeeper may block a double-click on this file: right-click it, choose Open, then Open again.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -18,8 +18,8 @@ install_bundle() { # $1 = bundle name, $2 = destination folder
     installed=$((installed + 1))
 }
 
-install_bundle "Fourfold FM.vst3" "VST3"
-install_bundle "Fourfold FM.component" "Components"
+install_bundle "EEzy FM.vst3" "VST3"
+install_bundle "EEzy FM.component" "Components"
 [[ $installed -gt 0 ]] || { echo "No plug-ins found next to this script." >&2; exit 1; }
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 echo

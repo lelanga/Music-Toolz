@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installs Fourfold FM on Windows (x64).
+  Installs EEzy FM on Windows (x64).
 .DESCRIPTION
   Copies the VST3 bundle to C:\Program Files\Common Files\VST3 and, if it was built,
   the VST2 DLL to -Vst2Dir. Removes the "downloaded from the internet" mark so hosts
@@ -20,16 +20,16 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
     throw "Run this script from an elevated (Administrator) PowerShell."
 }
 
-$art = Join-Path $BuildDir "FourfoldFM_artefacts\$Config"
+$art = Join-Path $BuildDir "EEzyFM_artefacts\$Config"
 if (-not (Test-Path $art)) { throw "$art not found - build first: cmake --build $BuildDir --config $Config" }
 
 $installed = 0
 
-$vst3Src = Join-Path $art "VST3\Fourfold FM.vst3"
+$vst3Src = Join-Path $art "VST3\EEzy FM.vst3"
 if (Test-Path $vst3Src) {
     $vst3Dir = Join-Path $env:CommonProgramFiles "VST3"   # C:\Program Files\Common Files\VST3
     New-Item -ItemType Directory -Force -Path $vst3Dir | Out-Null
-    $dest = Join-Path $vst3Dir "Fourfold FM.vst3"
+    $dest = Join-Path $vst3Dir "EEzy FM.vst3"
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
     Copy-Item -Recurse -Force $vst3Src $dest
     Get-ChildItem -Recurse -File $dest | Unblock-File
@@ -37,10 +37,10 @@ if (Test-Path $vst3Src) {
     $installed++
 }
 
-$vst2Src = Join-Path $art "VST\Fourfold FM.dll"   # only exists when built with VST2_SDK_PATH
+$vst2Src = Join-Path $art "VST\EEzy FM.dll"   # only exists when built with VST2_SDK_PATH
 if (Test-Path $vst2Src) {
     New-Item -ItemType Directory -Force -Path $Vst2Dir | Out-Null
-    $dest = Join-Path $Vst2Dir "Fourfold FM.dll"
+    $dest = Join-Path $Vst2Dir "EEzy FM.dll"
     Copy-Item -Force $vst2Src $dest
     Unblock-File $dest
     Write-Host "installed: $dest"
