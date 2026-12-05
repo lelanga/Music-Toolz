@@ -229,6 +229,8 @@ EEzy FM is licensed under the GNU Affero General Public License v3.0. See [LICEN
 
 ## Troubleshooting
 
+- **EEzy FM doesn't appear in any DAW (Mac):** don't drag the plug-ins into `/Library/Audio/Plug-Ins` yourself. A browser-downloaded copy keeps its quarantine flag, and macOS refuses to load it. Remove any copy there (`sudo rm -rf "/Library/Audio/Plug-Ins/VST3/EEzy FM.vst3" "/Library/Audio/Plug-Ins/Components/EEzy FM.component"`), run `Install-Mac.command`, then rescan. In Ableton, Option-click **Rescan** to force a full rescan.
+
 - **The AU doesn't show in Logic:** run `auval -a | grep Mtoy`. If it's missing, rerun the install script, which restarts the AU registrar, or log out and back in.
 - **"Damaged / can't be opened" on another Mac:** the bundle wasn't notarized. See the distribution section above.
 - **FL Studio doesn't list the plug-in:** go to Options > Manage plugins, make sure the VST3 folder is in the search paths, and click Find plugins.

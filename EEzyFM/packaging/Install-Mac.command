@@ -22,5 +22,14 @@ install_bundle "EEzy FM.vst3" "VST3"
 install_bundle "EEzy FM.component" "Components"
 [[ $installed -gt 0 ]] || { echo "No plug-ins found next to this script." >&2; exit 1; }
 killall -9 AudioComponentRegistrar 2>/dev/null || true
+
+# Copies dragged into the system folder keep the download quarantine and won't load.
+for stale in "/Library/Audio/Plug-Ins/VST3/EEzy FM.vst3" "/Library/Audio/Plug-Ins/Components/EEzy FM.component"; do
+    if [[ -e "$stale" ]]; then
+        echo
+        echo "WARNING: an older copy exists at $stale and may block this one."
+        echo "Remove it with:  sudo rm -rf \"$stale\""
+    fi
+done
 echo
 echo "Done. Restart your DAW or rescan plug-ins."
