@@ -14,7 +14,7 @@
 
 ### macOS
 
-1. Download `EEzyFM-<version>-macOS.zip` from the [latest release](https://github.com/lelanga/Music-Toolz/releases/latest).
+1. Download `EEzyFM-<version>-macOS.zip` from the [Releases page](https://github.com/lelanga/Music-Toolz/releases). Look for the release titled **EEzy FM**.
 2. Double-click the zip to unpack it. You get a folder with `EEzy FM.vst3`, `EEzy FM.component`, `Install-Mac.command` and `INSTALL.txt`.
 3. **Right-click** `Install-Mac.command`, choose **Open**, then click **Open** again in the dialog.
    - A plain double-click is blocked because the build isn't notarized by Apple yet. Right-click > Open is the standard way to allow it once.
@@ -38,7 +38,7 @@ killall -9 AudioComponentRegistrar
 
 ### Windows
 
-1. Download `EEzyFM-<version>-Windows-x64.zip` from the [latest release](https://github.com/lelanga/Music-Toolz/releases/latest).
+1. Download `EEzyFM-<version>-Windows-x64.zip` from the [Releases page](https://github.com/lelanga/Music-Toolz/releases). Look for the release titled **EEzy FM**.
 2. Right-click the zip, choose **Extract All...**, then click **Extract**. Don't run anything from inside the zip.
 3. Double-click `Install-Windows.bat`.
    - If SmartScreen shows "Windows protected your PC", click **More info**, then **Run anyway**. It appears because the build isn't code-signed yet.

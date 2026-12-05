@@ -78,8 +78,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
         auto toText = [unit] (float v, int)
         {
-            if (unit == "Hz") return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : String (v, v < 10.0f ? 2 : 0) + " Hz";
-            if (unit == "s")  return v < 1.0f ? String (v * 1000.0f, v < 0.01f ? 1 : 0) + " ms" : String (v, 2) + " s";
+            if (unit == "Hz") return v >= 1000.0f ? String (v / 1000.0f, v >= 10000.0f ? 1 : 2) + " kHz" : (v < 10.0f ? String (v, 2) : String (roundToInt (v))) + " Hz";
+            if (unit == "s")  return v < 1.0f ? (v < 0.01f ? String (v * 1000.0f, 1) : String (roundToInt (v * 1000.0f))) + " ms" : String (v, 2) + " s";
             return String (v, std::abs (v) >= 10.0f ? 1 : 2) + (unit.isEmpty() ? String() : " " + unit);
         };
         return std::make_unique<AudioParameterFloat> (pid (s), name, r, def,

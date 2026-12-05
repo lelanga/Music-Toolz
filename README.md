@@ -1,11 +1,14 @@
 # Music-Toolz
 
-Original audio plug-ins by lelanga.
+Original audio plug-ins by lelanga, published as **Music Toys**. Every plug-in runs on macOS (Apple Silicon and Intel) and Windows x64.
 
-| Plug-in | Folder | Formats |
+| Plug-in | What it is | Formats |
 |---|---|---|
-| **EEzy FM**: 4-operator FM synth with MPE, saturation, chorus, delay and reverb | [EEzyFM](EEzyFM) | VST3 / AU (macOS universal), VST3 (Windows x64) |
+| [**EEzy FM**](EEzyFM) | 4-operator FM synth with MPE, saturation, chorus, delay and reverb | VST3, AU |
+| [**EEzy Q**](EEzyQ) | 8-band EQ with dynamic EQ, mid/side, analyzer, auto gain and Smart Clean | VST3, AU |
 
-**Download:** [latest release](https://github.com/lelanga/Music-Toolz/releases/latest). **Install:** [installation guide for Mac and Windows](EEzyFM/README.md#installation-guide).
+**Download:** [Releases page](https://github.com/lelanga/Music-Toolz/releases). Each plug-in has its own release with Mac and Windows zips.
+**Install:** see the installation guides for [EEzy FM](EEzyFM/README.md#installation-guide) and [EEzy Q](EEzyQ/README.md#installation-guide).
 
+![EEzy Q](EEzyQ/docs/eezy-q.png)
 ![EEzy FM](EEzyFM/docs/eezy-fm.png)
