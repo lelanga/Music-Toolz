@@ -1,6 +1,6 @@
 # EEzy FM
 
-**by lelanga**: a free, original 4-operator FM synthesizer for macOS and Windows, with MPE support, built-in effects and a light CPU footprint.
+**by lelanga · Music Toys**: a free, original 4-operator FM synthesizer for macOS and Windows, with MPE support, built-in effects and a light CPU footprint.
 
 ![EEzy FM](docs/eezy-fm.png)
 
@@ -55,11 +55,11 @@ Copy the whole `EEzy FM.vst3` folder into `C:\Program Files\Common Files\VST3\`.
 
 | DAW | Where to look |
 |---|---|
-| **Ableton Live** | Settings > Plug-Ins: turn on **Use VST3 Plug-in System Folders** (and **Use Audio Units** on Mac), then click **Rescan**. In the browser, open **Plug-Ins > lelanga > EEzy FM** and drag it onto a MIDI track. |
+| **Ableton Live** | Settings > Plug-Ins: turn on **Use VST3 Plug-in System Folders** (and **Use Audio Units** on Mac), then click **Rescan**. In the browser, open **Plug-Ins > Music Toys > EEzy FM** and drag it onto a MIDI track. |
 | **FL Studio** | Options > Manage plugins > **Find plugins**, then star EEzy FM so it appears in the Add menu. |
-| **Logic Pro / GarageBand** (Mac) | On an instrument track, open the instrument slot and choose **AU Instruments > lelanga > EEzy FM**. |
+| **Logic Pro / GarageBand** (Mac) | On an instrument track, open the instrument slot and choose **AU Instruments > Music Toys > EEzy FM**. |
 | **Reaper** | Options > Preferences > Plug-ins > VST > **Re-scan**, then Insert virtual instrument > EEzy FM. |
-| **Bitwig / Cubase / Studio One** | Rescan plug-ins in the plug-in settings. EEzy FM appears under the vendor **lelanga**. |
+| **Bitwig / Cubase / Studio One** | Rescan plug-ins in the plug-in settings. EEzy FM appears under the vendor **Music Toys**. |
 
 ### Uninstall
 
@@ -122,7 +122,7 @@ The GitHub Actions workflow lives at the repository root, in `.github/workflows/
 
 To change presets, edit `tools/gen_presets.py`, run `python3 tools/gen_presets.py`, and rebuild.
 
-Hosts identify the plug-in by `PLUGIN_MANUFACTURER_CODE` (`Llng`) and `PLUGIN_CODE` (`Ezfm`) in `CMakeLists.txt`. Don't change them, or saved projects will lose the plug-in.
+Hosts identify the plug-in by `PLUGIN_MANUFACTURER_CODE` (`Mtoy`) and `PLUGIN_CODE` (`Ezfm`) in `CMakeLists.txt`. Don't change them, or saved projects will lose the plug-in.
 
 ## Build on macOS
 
@@ -142,7 +142,7 @@ cmake --build build --config Release --target install_plugins
 3. Ad-hoc signs them (`codesign --force --deep --sign -`) and verifies the signature.
 4. Restarts `AudioComponentRegistrar` so Logic and GarageBand rescan the AU.
 
-You can also run the script directly: `bash scripts/install_mac.sh build Release`. Then validate the AU with `auval -v aumu Ezfm Llng`, and rescan plug-ins in Ableton, FL Studio or Reaper.
+You can also run the script directly: `bash scripts/install_mac.sh build Release`. Then validate the AU with `auval -v aumu Ezfm Mtoy`, and rescan plug-ins in Ableton, FL Studio or Reaper.
 
 To check that a binary is universal: `lipo -info "build/EEzyFM_artefacts/Release/VST3/EEzy FM.vst3/Contents/MacOS/EEzy FM"`.
 
@@ -229,6 +229,6 @@ EEzy FM is licensed under the GNU Affero General Public License v3.0. See [LICEN
 
 ## Troubleshooting
 
-- **The AU doesn't show in Logic:** run `auval -a | grep Llng`. If it's missing, rerun the install script, which restarts the AU registrar, or log out and back in.
+- **The AU doesn't show in Logic:** run `auval -a | grep Mtoy`. If it's missing, rerun the install script, which restarts the AU registrar, or log out and back in.
 - **"Damaged / can't be opened" on another Mac:** the bundle wasn't notarized. See the distribution section above.
 - **FL Studio doesn't list the plug-in:** go to Options > Manage plugins, make sure the VST3 folder is in the search paths, and click Find plugins.

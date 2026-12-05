@@ -38,7 +38,7 @@ jobs:
         run: |
           bash scripts/install_mac.sh build Release
           sleep 5
-          auval -v aumu Ezfm Llng
+          auval -v aumu Ezfm Mtoy
 
       - name: pluginval (VST3 + AU)
         run: |

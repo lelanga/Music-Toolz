@@ -1,5 +1,5 @@
-EEzy FM by lelanga - installation
-=====================================
+EEzy FM by lelanga (Music Toys) - installation
+==============================================
 
 macOS (12 Monterey or later, Apple Silicon and Intel)
 -----------------------------------------------------
@@ -23,9 +23,9 @@ Finding it in your DAW
 ----------------------
 Ableton Live: Settings > Plug-Ins > turn on "Use Audio Units" (Mac) and
 "Use VST3 Plug-in System Folders", click Rescan, then look under
-Plug-Ins > lelanga > EEzy FM.
+Plug-Ins > Music Toys > EEzy FM.
 FL Studio: Options > Manage plugins > Find plugins.
-Logic Pro: Instrument slot > AU Instruments > lelanga > EEzy FM.
+Logic Pro: Instrument slot > AU Instruments > Music Toys > EEzy FM.
 
 MPE controllers: MPE is on by default. In Ableton, right-click the
 EEzy FM device title bar > Enable MPE Mode.
