@@ -116,17 +116,13 @@ packaging/                end-user installers + INSTALL.txt shipped inside relea
 
 ## Releases (maintainers)
 
-The GitHub Actions workflow lives at the repository root, in `.github/workflows/build.yml`. Every push to `main` builds and validates macOS and Windows on GitHub Actions. The zips are attached to each run as artifacts. To publish a download, tag a version:
+The GitHub Actions workflow lives at the repository root, in `.github/workflows/build.yml`. Every push to `main` builds and validates macOS and Windows: auval, plus pluginval at strictness 5 for the VST3 and AU. The zips are attached to each run as artifacts.
 
-```bash
-git tag v1.0.1 && git push origin v1.0.1
-```
-
-The workflow then creates a GitHub Release with `EEzyFM-<version>-macOS.zip` and `EEzyFM-<version>-Windows-x64.zip`.
+**To publish a new download,** bump the version in `EEzyFM/CMakeLists.txt` (`project(EEzyFM VERSION 2.1.0 ...)`) and push to `main`. When both builds pass, the workflow creates the `v2.1.0` tag and a GitHub Release with `EEzyFM-<version>-macOS.zip` and `EEzyFM-<version>-Windows-x64.zip`. Pushing a `v*` tag works too.
 
 To change presets, edit `tools/gen_presets.py`, run `python3 tools/gen_presets.py`, and rebuild.
 
-Before you ship, change `COMPANY_NAME`, `BUNDLE_ID`, `PLUGIN_MANUFACTURER_CODE` (4 characters with at least one uppercase letter) and `PLUGIN_CODE` in `CMakeLists.txt` to your own. Hosts identify the plug-in by these codes, so don't change them after you release.
+Hosts identify the plug-in by `PLUGIN_MANUFACTURER_CODE` (`Llng`) and `PLUGIN_CODE` (`Ezfm`) in `CMakeLists.txt`. Don't change them, or saved projects will lose the plug-in.
 
 ## Build on macOS
 
