@@ -1,0 +1,138 @@
+name: EEzy Comp
+
+on:
+  push:
+    branches: [main]
+    tags: ["eezycomp-v*"]
+    paths: ["EEzyComp/**", ".github/workflows/eezycomp.yml"]
+  pull_request:
+    paths: ["EEzyComp/**", ".github/workflows/eezycomp.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: EEzyComp
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -B build -G Xcode
+
+      - name: Build
+        run: cmake --build build --config Release --parallel -- -quiet
+
+      - name: Check architectures
+        run: |
+          for bin in "build/EEzyComp_artefacts/Release/VST3/EEzy Comp.vst3/Contents/MacOS/EEzy Comp" \
+                     "build/EEzyComp_artefacts/Release/AU/EEzy Comp.component/Contents/MacOS/EEzy Comp"; do
+            lipo -info "$bin"
+            lipo "$bin" -verify_arch arm64 x86_64
+          done
+
+      - name: Install and validate AU
+        run: |
+          bash scripts/install_mac.sh build Release
+          sleep 5
+          auval -v aufx Ezcp Mtoy
+
+      - name: pluginval (VST3 + AU)
+        run: |
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          PV=pluginval.app/Contents/MacOS/pluginval
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/VST3/EEzy Comp.vst3"
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/Components/EEzy Comp.component"
+
+      - name: Package
+        run: |
+          VERSION=$(sed -n 's/^project(EEzyComp VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          DIR="dist/EEzyComp-$VERSION-macOS"
+          mkdir -p "$DIR"
+          ditto "build/EEzyComp_artefacts/Release/VST3/EEzy Comp.vst3" "$DIR/EEzy Comp.vst3"
+          ditto "build/EEzyComp_artefacts/Release/AU/EEzy Comp.component" "$DIR/EEzy Comp.component"
+          codesign --force --deep --sign - "$DIR/EEzy Comp.vst3" "$DIR/EEzy Comp.component"
+          cp packaging/Install-Mac.command packaging/INSTALL.txt LICENSE "$DIR/"
+          chmod +x "$DIR/Install-Mac.command"
+          (cd dist && ditto -c -k --keepParent "$(basename "$DIR")" "$(basename "$DIR").zip")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eezycomp-macos
+          path: EEzyComp/dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (x64)
+        run: cmake -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: pluginval (VST3)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          $plugin = Resolve-Path "build/EEzyComp_artefacts/Release/VST3/EEzy Comp.vst3"
+          $p = Start-Process -FilePath pv/pluginval.exe -ArgumentList @("--strictness-level", "5", "--skip-gui-tests", "--validate", "`"$plugin`"") -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "pluginval failed with exit code $($p.ExitCode)" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(EEzyComp VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $dir = "dist/EEzyComp-$version-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item -Recurse "build/EEzyComp_artefacts/Release/VST3/EEzy Comp.vst3" "$dir/"
+          Copy-Item packaging/Install-Windows.ps1, packaging/Install-Windows.bat, packaging/INSTALL.txt, LICENSE "$dir/"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eezycomp-windows
+          path: EEzyComp/dist/*.zip
+
+  # Publishes a GitHub Release when the version in EEzyComp/CMakeLists.txt has none yet
+  # (push to main), or for a pushed v* tag. Bump project(... VERSION x.y.z) to release.
+  release:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/eezycomp-v'))
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: EEzyComp/CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^project(EEzyComp VERSION \([0-9.]*\).*/\1/p' EEzyComp/CMakeLists.txt)
+          TAG="eezycomp-v$VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG already exists - bump the version in EEzyComp/CMakeLists.txt to publish a new one."
+            exit 0
+          fi
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "EEzy Comp v$VERSION" --generate-notes
