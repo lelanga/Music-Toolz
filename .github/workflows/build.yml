@@ -1,0 +1,124 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: FourfoldFM
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -B build -G Xcode
+
+      - name: Build
+        run: cmake --build build --config Release --parallel -- -quiet
+
+      - name: Check architectures
+        run: |
+          for bin in "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3/Contents/MacOS/Fourfold FM" \
+                     "build/FourfoldFM_artefacts/Release/AU/Fourfold FM.component/Contents/MacOS/Fourfold FM"; do
+            lipo -info "$bin"
+            lipo "$bin" -verify_arch arm64 x86_64
+          done
+
+      - name: Install and validate AU
+        run: |
+          bash scripts/install_mac.sh build Release
+          sleep 5
+          auval -v aumu Ff4m Ffld
+
+      - name: pluginval (VST3 + AU)
+        run: |
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          PV=pluginval.app/Contents/MacOS/pluginval
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/VST3/Fourfold FM.vst3"
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/Components/Fourfold FM.component"
+
+      - name: Package
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          [[ "$GITHUB_REF_TYPE" == "tag" ]] || VERSION="dev-${GITHUB_SHA::7}"
+          DIR="dist/FourfoldFM-$VERSION-macOS"
+          mkdir -p "$DIR"
+          ditto "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3" "$DIR/Fourfold FM.vst3"
+          ditto "build/FourfoldFM_artefacts/Release/AU/Fourfold FM.component" "$DIR/Fourfold FM.component"
+          codesign --force --deep --sign - "$DIR/Fourfold FM.vst3" "$DIR/Fourfold FM.component"
+          cp packaging/Install-Mac.command packaging/INSTALL.txt LICENSE "$DIR/"
+          chmod +x "$DIR/Install-Mac.command"
+          (cd dist && ditto -c -k --keepParent "$(basename "$DIR")" "$(basename "$DIR").zip")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: FourfoldFM/dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (x64)
+        run: cmake -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: pluginval (VST3)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          $plugin = Resolve-Path "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3"
+          $p = Start-Process -FilePath pv/pluginval.exe -ArgumentList @("--strictness-level", "5", "--skip-gui-tests", "--validate", "`"$plugin`"") -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "pluginval failed with exit code $($p.ExitCode)" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq "tag") { $env:GITHUB_REF_NAME.TrimStart("v") } else { "dev-" + $env:GITHUB_SHA.Substring(0, 7) }
+          $dir = "dist/FourfoldFM-$version-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item -Recurse "build/FourfoldFM_artefacts/Release/VST3/Fourfold FM.vst3" "$dir/"
+          Copy-Item packaging/Install-Windows.ps1, packaging/Install-Windows.bat, packaging/INSTALL.txt, LICENSE "$dir/"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: FourfoldFM/dist/*.zip
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" \
+            --title "Fourfold FM $GITHUB_REF_NAME" --generate-notes

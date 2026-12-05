@@ -1,0 +1,31 @@
+Fourfold FM - installation
+==========================
+
+macOS (12 Monterey or later, Apple Silicon and Intel)
+-----------------------------------------------------
+1. Unzip the download.
+2. Right-click "Install-Mac.command" > Open > Open.
+   (A plain double-click is blocked by Gatekeeper because the build is not notarized.)
+3. Restart your DAW or rescan plug-ins.
+
+Installs to ~/Library/Audio/Plug-Ins/VST3 and ~/Library/Audio/Plug-Ins/Components.
+
+Windows 10/11 (64-bit)
+----------------------
+1. Right-click the zip > Extract All.
+2. Double-click "Install-Windows.bat" and accept the administrator prompt.
+   If SmartScreen says "Windows protected your PC", click More info > Run anyway.
+3. Restart your DAW or rescan plug-ins.
+
+Installs to C:\Program Files\Common Files\VST3.
+
+Finding it in your DAW
+----------------------
+Ableton Live: Settings > Plug-Ins > turn on "Use Audio Units" (Mac) and
+"Use VST3 Plug-in System Folders", click Rescan, then look under
+Plug-Ins > Fourfold Audio > Fourfold FM.
+FL Studio: Options > Manage plugins > Find plugins.
+Logic Pro: Instrument slot > AU Instruments > Fourfold Audio > Fourfold FM.
+
+Fourfold FM is free software under the GNU AGPL v3. Source code:
+https://github.com/lelanga/Music-Toolz
