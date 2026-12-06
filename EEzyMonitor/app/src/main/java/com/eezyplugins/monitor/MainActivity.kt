@@ -329,14 +329,17 @@ class MainActivity : ComponentActivity() {
     private fun TopBar(editing: Boolean, onEdit: () -> Unit, onReset: () -> Unit, onHistory: () -> Unit, onSettings: () -> Unit) {
         val spec = LocalSpec.current
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("EEzy", color = spec.text, fontWeight = FontWeight.Black, fontSize = 22.sp)
-            Spacer(Modifier.width(5.dp))
-            Text(
-                "Monitor", fontWeight = FontWeight.Black, fontSize = 22.sp,
-                style = TextStyle(brush = Brush.linearGradient(listOf(spec.series[0], spec.series[1 % spec.series.size], spec.series[2 % spec.series.size]))),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("by lelanga", color = spec.dim, fontSize = 11.sp, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("EEzy", color = spec.text, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        "Monitor", fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1,
+                        style = TextStyle(brush = Brush.linearGradient(listOf(spec.series[0], spec.series[1 % spec.series.size], spec.series[2 % spec.series.size]))),
+                    )
+                }
+                Text("by lelanga", color = spec.dim, fontSize = 11.sp, maxLines = 1)
+            }
             IconButton(onClick = onReset) { Icon(Icons.Filled.Refresh, "Reset measurement", tint = spec.text) }
             IconButton(onClick = onEdit) { Icon(if (editing) Icons.Filled.Close else Icons.Filled.Edit, "Edit layout", tint = if (editing) spec.accent else spec.text) }
             IconButton(onClick = onHistory) { Icon(Icons.AutoMirrored.Filled.List, "History", tint = spec.text) }

@@ -38,8 +38,8 @@ class DemoSignal(private val sampleRate: Int) {
             val centre = (kick + bass) * section
             val l = (centre + pad * panL * 2 * section + hat * 0.8) * 0.85
             val r = (centre + pad * (1 - panL) * 2 * section + hat * 1.2) * 0.85
-            out[2 * i] = tanh(l).toFloat()
-            out[2 * i + 1] = tanh(r).toFloat()
+            out[2 * i] = (tanh(l) * 0.8).toFloat()
+            out[2 * i + 1] = (tanh(r) * 0.8).toFloat()
             n++
         }
     }

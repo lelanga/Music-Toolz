@@ -129,10 +129,15 @@ jobs:
       - name: Report smoke failure
         if: failure()
         run: |
-          [ -f smoke.log ] && echo "::error title=Smoke test::$(tail -c 15000 smoke.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          if [ -f smoke.log ]; then
+            echo "::error title=Smoke test::$(tail -c 15000 smoke.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          else
+            echo "::error title=Smoke test::no smoke.log (emulator did not boot or the script did not start)"
+          fi
           exit 0
 
       - name: Commit screenshots to the branch
+        continue-on-error: true
         if: matrix.api == 35 && github.event_name == 'push' && github.ref != 'refs/heads/main'
         run: |
           git config user.name "github-actions[bot]"
