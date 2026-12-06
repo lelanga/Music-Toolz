@@ -1,0 +1,37 @@
+EEzy L by lelanga (Music Toys) - installation
+=============================================
+
+macOS (12 Monterey or later, Apple Silicon and Intel)
+-----------------------------------------------------
+1. Unzip the download.
+2. Right-click "Install-Mac.command" > Open > Open.
+   (A plain double-click is blocked by Gatekeeper because the build is not notarized.)
+   Do NOT drag the plug-ins into /Library/Audio/Plug-Ins yourself - macOS blocks
+   downloaded copies there. The installer unblocks and signs them for you.
+3. Restart your DAW or rescan plug-ins.
+
+Installs to ~/Library/Audio/Plug-Ins/VST3 and ~/Library/Audio/Plug-Ins/Components.
+
+Windows 10/11 (64-bit)
+----------------------
+1. Right-click the zip > Extract All.
+2. Double-click "Install-Windows.bat" and accept the administrator prompt.
+   If SmartScreen says "Windows protected your PC", click More info > Run anyway.
+3. Restart your DAW or rescan plug-ins.
+
+Installs to C:\Program Files\Common Files\VST3.
+
+Finding it in your DAW
+----------------------
+Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > Music Toys > EEzy L.
+FL Studio: Options > Manage plugins > Find plugins.
+Logic Pro: Audio FX slot > Audio Units > Music Toys > EEzy L.
+
+Quick start
+-----------
+Pick a preset and a loudness target, then press Learn and play the loudest
+part of your song (10 s), or switch on Auto Loudness.
+Easy mode shows the essentials; switch to Expert for every control.
+
+Full guide: https://github.com/lelanga/Music-Toolz/tree/main/EEzyL#readme
+EEzy L is free software under the GNU AGPL v3.
