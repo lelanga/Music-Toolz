@@ -1,6 +1,6 @@
 # EEzy L
 
-**by lelanga · Music Toys**: a free, original mastering limiter for macOS and Windows. It combines a true-peak limiter with a clipper, saturation, Air and Low enhancers, mid/side processing, loudness targets with Auto Loudness and Learn, and full BS.1770 / EBU R128 metering. It uses the same design language as [EEzy Comp](../EEzyComp), [EEzy Q](../EEzyQ) and [EEzy FM](../EEzyFM).
+**by lelanga · EEzy Plugins**: a free, original mastering limiter for macOS and Windows. It combines a true-peak limiter with a clipper, saturation, Air and Low enhancers, mid/side processing, loudness targets with Auto Loudness and Learn, and full BS.1770 / EBU R128 metering. It uses the same design language as [EEzy Comp](../EEzyComp), [EEzy Q](../EEzyQ) and [EEzy FM](../EEzyFM).
 
 ![EEzy L, Easy mode](docs/eezy-l.png)
 
@@ -38,9 +38,9 @@ The plug-in is installed to `C:\Program Files\Common Files\VST3\EEzy L.vst3`.
 
 | DAW | Where to look |
 |---|---|
-| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > Music Toys > EEzy L**. |
+| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > EEzy Plugins > EEzy L**. |
 | **FL Studio** | Options > Manage plugins > **Find plugins**, then add EEzy L to a mixer slot. |
-| **Logic Pro** | Audio FX slot > **Audio Units > Music Toys > EEzy L**. |
+| **Logic Pro** | Audio FX slot > **Audio Units > EEzy Plugins > EEzy L**. |
 | **Reaper** | Options > Preferences > Plug-ins > VST > **Re-scan**, then FX > EEzy L. |
 
 **Uninstall:** delete `EEzy L.vst3` and `EEzy L.component` from the folders above.
@@ -117,7 +117,7 @@ cd EEzyL
 cmake -B build -G Xcode                       # macOS, universal arm64 + x86_64
 cmake --build build --config Release
 cmake --build build --config Release --target install_plugins
-auval -v aufx Ezlm Mtoy                       # validate the AU
+auval -v aufx Ezlm EEzy                       # validate the AU
 ```
 
 ```powershell

@@ -35,4 +35,4 @@ install_bundle "$ART/VST/EEzy Q.vst"        "$PLUGINS/VST"   # only if built wit
 
 # Make Logic/GarageBand rescan Audio Units.
 killall -9 AudioComponentRegistrar 2>/dev/null || true
-echo "Done. Validate the AU with: auval -v aufx Ezeq Mtoy"
+echo "Done. Validate the AU with: auval -v aufx Ezeq EEzy"

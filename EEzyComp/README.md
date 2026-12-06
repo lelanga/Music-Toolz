@@ -1,6 +1,6 @@
 # EEzy Comp
 
-**by lelanga · Music Toys**: a free, original compressor for macOS and Windows, built to get a clean, controlled sound fast. It has 7 styles, mid/side, sidechain, Easy and Expert modes, **Smart Set**, **Smart Release**, **Transient Guard**, auto gain, stereo width and 36 presets. It uses the same design language as [EEzy Q](../EEzyQ) and [EEzy FM](../EEzyFM).
+**by lelanga · EEzy Plugins**: a free, original compressor for macOS and Windows, built to get a clean, controlled sound fast. It has 7 styles, mid/side, sidechain, Easy and Expert modes, **Smart Set**, **Smart Release**, **Transient Guard**, auto gain, stereo width and 36 presets. It uses the same design language as [EEzy Q](../EEzyQ) and [EEzy FM](../EEzyFM).
 
 ![EEzy Comp, Easy mode](docs/eezy-comp.png)
 
@@ -38,9 +38,9 @@ The plug-in is installed to `C:\Program Files\Common Files\VST3\EEzy Comp.vst3`.
 
 | DAW | Where to look |
 |---|---|
-| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > Music Toys > EEzy Comp**. |
+| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > EEzy Plugins > EEzy Comp**. |
 | **FL Studio** | Options > Manage plugins > **Find plugins**, then add EEzy Comp to a mixer slot. |
-| **Logic Pro** | Audio FX slot > **Audio Units > Music Toys > EEzy Comp**. |
+| **Logic Pro** | Audio FX slot > **Audio Units > EEzy Plugins > EEzy Comp**. |
 | **Reaper** | Options > Preferences > Plug-ins > VST > **Re-scan**, then FX > EEzy Comp. |
 
 **Uninstall:** delete `EEzy Comp.vst3` and `EEzy Comp.component` from the folders above.
@@ -117,7 +117,7 @@ cd EEzyComp
 cmake -B build -G Xcode                       # macOS, universal arm64 + x86_64
 cmake --build build --config Release
 cmake --build build --config Release --target install_plugins
-auval -v aufx Ezcp Mtoy                       # validate the AU
+auval -v aufx Ezcp EEzy                       # validate the AU
 ```
 
 ```powershell

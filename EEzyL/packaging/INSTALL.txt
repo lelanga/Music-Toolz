@@ -1,4 +1,4 @@
-EEzy L by lelanga (Music Toys) - installation
+EEzy L by lelanga (EEzy Plugins) - installation
 =============================================
 
 macOS (12 Monterey or later, Apple Silicon and Intel)
@@ -23,9 +23,9 @@ Installs to C:\Program Files\Common Files\VST3.
 
 Finding it in your DAW
 ----------------------
-Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > Music Toys > EEzy L.
+Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > EEzy Plugins > EEzy L.
 FL Studio: Options > Manage plugins > Find plugins.
-Logic Pro: Audio FX slot > Audio Units > Music Toys > EEzy L.
+Logic Pro: Audio FX slot > Audio Units > EEzy Plugins > EEzy L.
 
 Quick start
 -----------

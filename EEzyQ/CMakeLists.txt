@@ -6,7 +6,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Minimum macOS version")
 # Static MSVC runtime: no VC++ redistributable needed on Windows.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(EEzyQ VERSION 1.0.0 LANGUAGES C CXX)
+project(EEzyQ VERSION 1.0.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -40,9 +40,9 @@ endif()
 
 juce_add_plugin(EEzyQ
     PRODUCT_NAME "EEzy Q"
-    COMPANY_NAME "Music Toys"
-    BUNDLE_ID com.musictoys.eezyq
-    PLUGIN_MANUFACTURER_CODE Mtoy
+    COMPANY_NAME "EEzy Plugins"
+    BUNDLE_ID com.eezyplugins.eezyq
+    PLUGIN_MANUFACTURER_CODE EEzy
     PLUGIN_CODE Ezeq
     FORMATS ${FORMATS}
     IS_SYNTH FALSE

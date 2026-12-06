@@ -1,6 +1,6 @@
 # EEzy Q
 
-**by lelanga · Music Toys**: a free, original 8-band parametric EQ for macOS and Windows. It's built for getting a clean sound quickly, with dynamic EQ, mid/side, a live analyzer, auto gain, and **Smart Clean** resonance detection. It uses the same design language as [EEzy FM](../EEzyFM).
+**by lelanga · EEzy Plugins**: a free, original 8-band parametric EQ for macOS and Windows. It's built for getting a clean sound quickly, with dynamic EQ, mid/side, a live analyzer, auto gain, and **Smart Clean** resonance detection. It uses the same design language as [EEzy FM](../EEzyFM).
 
 ![EEzy Q](docs/eezy-q.png)
 
@@ -38,9 +38,9 @@ The plug-in is installed to `C:\Program Files\Common Files\VST3\EEzy Q.vst3`.
 
 | DAW | Where to look |
 |---|---|
-| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > Music Toys > EEzy Q**. |
+| **Ableton Live** | Settings > Plug-Ins > **Rescan** (Option/Alt-click for a full rescan), then **Plug-Ins > EEzy Plugins > EEzy Q**. |
 | **FL Studio** | Options > Manage plugins > **Find plugins**, then add EEzy Q to a mixer slot. |
-| **Logic Pro** | Audio FX slot > **Audio Units > Music Toys > EEzy Q**. |
+| **Logic Pro** | Audio FX slot > **Audio Units > EEzy Plugins > EEzy Q**. |
 | **Reaper** | Options > Preferences > Plug-ins > VST > **Re-scan**, then FX > EEzy Q. |
 
 **Uninstall:** delete `EEzy Q.vst3` and `EEzy Q.component` from the folders above.
@@ -95,7 +95,7 @@ cd EEzyQ
 cmake -B build -G Xcode                       # macOS, universal arm64 + x86_64
 cmake --build build --config Release
 cmake --build build --config Release --target install_plugins
-auval -v aufx Ezeq Mtoy                       # validate the AU
+auval -v aufx Ezeq EEzy                       # validate the AU
 ```
 
 ```powershell

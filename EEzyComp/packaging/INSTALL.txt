@@ -1,4 +1,4 @@
-EEzy Comp by lelanga (Music Toys) - installation
+EEzy Comp by lelanga (EEzy Plugins) - installation
 =============================================
 
 macOS (12 Monterey or later, Apple Silicon and Intel)
@@ -23,9 +23,9 @@ Installs to C:\Program Files\Common Files\VST3.
 
 Finding it in your DAW
 ----------------------
-Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > Music Toys > EEzy Comp.
+Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > EEzy Plugins > EEzy Comp.
 FL Studio: Options > Manage plugins > Find plugins.
-Logic Pro: Audio FX slot > Audio Units > Music Toys > EEzy Comp.
+Logic Pro: Audio FX slot > Audio Units > EEzy Plugins > EEzy Comp.
 
 Quick start
 -----------

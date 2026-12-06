@@ -1,6 +1,6 @@
 # Music-Toolz
 
-Original audio plug-ins by lelanga, published as **Music Toys**. Every plug-in runs on macOS (Apple Silicon and Intel) and Windows x64.
+Original audio plug-ins by lelanga, published as **EEzy Plugins**. Every plug-in runs on macOS (Apple Silicon and Intel) and Windows x64.
 
 | Plug-in | What it is | Formats |
 |---|---|---|
