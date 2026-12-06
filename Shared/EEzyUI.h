@@ -334,10 +334,13 @@ public:
         bar (inA.reduced (1.0f, 0.0f), inR, col::dim);
         bar (outA.removeFromLeft (outA.getWidth() * 0.5f).reduced (1.0f, 0.0f), outL, col::accent);
         bar (outA.reduced (1.0f, 0.0f), outR, col::accent);
-        g.setColour (col::well);
-        g.fillRoundedRectangle (grA, 3.0f);
-        g.setColour (col::band[4]);
-        g.fillRoundedRectangle (grA.withHeight (grA.getHeight() * juce::jmin (gr, 24.0f) / 24.0f), 3.0f);
+        if (showGr)
+        {
+            g.setColour (col::well);
+            g.fillRoundedRectangle (grA, 3.0f);
+            g.setColour (col::band[4]);
+            g.fillRoundedRectangle (grA.withHeight (grA.getHeight() * juce::jmin (gr, 24.0f) / 24.0f), 3.0f);
+        }
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         g.setColour (col::dim);
         const float lw = labels.getWidth() / 3.0f;
@@ -350,7 +353,7 @@ public:
         g.setColour (col::text);
         g.drawText (dbStr (inHold), vals.removeFromLeft (lw), juce::Justification::centred);
         g.setColour (col::band[4]);
-        g.drawText (gr < 0.05f ? juce::String ("0.0") : juce::String (gr, 1), vals.removeFromLeft (lw), juce::Justification::centred);
+        if (showGr) g.drawText (gr < 0.05f ? juce::String ("0.0") : juce::String (gr, 1), vals.removeFromLeft (lw), juce::Justification::centred);
         g.setColour (col::text);
         g.drawText (dbStr (outHold), vals, juce::Justification::centred);
         g.setFont (juce::FontOptions (10.5f));
@@ -358,6 +361,7 @@ public:
         g.drawText (footer, foot, juce::Justification::centred);
     }
     juce::String grLabel { "GR" };
+    bool showGr = true;
 private:
     float inL = 0, inR = 0, outL = 0, outR = 0, gr = 0, inHold = 0, outHold = 0;
     int holdTicks = 0;
