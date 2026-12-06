@@ -36,6 +36,7 @@ public:
     static constexpr int kScopeSize = 1024;
     void copyScope (std::array<float, kScopeSize>& dest) const noexcept;
     float getAndResetPeak() noexcept { return peak.exchange (0.0f); }
+    std::atomic<bool> easyMode { true };
     int getActiveVoiceCount() const noexcept { return activeVoices.load(); }
 
     juce::AudioProcessorValueTreeState apvts;
@@ -56,7 +57,7 @@ private:
 
     std::array<OpParams, ez::kNumOps> opParams {};
     std::atomic<float> *pAlgo, *pFeedback, *pVoices, *pMode, *pGlide, *pBend, *pFltType, *pCutoff, *pRes,
-                       *pDlyTime, *pDlyFb, *pDlyMix, *pRevSize, *pRevDamp, *pRevMix, *pGain, *pCeiling,
+                       *pDlyTime, *pDlyFb, *pDlyMix, *pRevSize, *pRevDamp, *pRevMix, *pGain, *pCeiling, *pWidth, *pAutoLevel,
                        *pSatDrive, *pSatMix, *pChRate, *pChDepth, *pChMix, *pMpeOn, *pMpeBend, *pMpePress, *pMpeTimbre;
 
     ez::PatchSnapshot patch;
@@ -86,6 +87,7 @@ private:
     std::atomic<int> scopeWrite { 0 }, activeVoices { 0 };
     std::atomic<float> peak { 0.0f };
     std::atomic<int> currentProgram { 0 };
+    juce::SmoothedValue<float> levelSm { 1.0f }, widthSm { 1.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EEzyProcessor)
 };

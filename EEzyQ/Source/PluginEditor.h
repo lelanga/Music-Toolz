@@ -114,13 +114,35 @@ public:
     void select (int band);
     std::function<void (int)> onSelect;
     void refreshPills();
+    void setEasy (bool);
 private:
+    bool easy = true;
     APVTS& state;
     int band = 0;
     juce::OwnedArray<juce::TextButton> pills;
     juce::OwnedArray<juce::Component> controls;
 };
 } // namespace ui
+
+// Peak bars for input (grey) and output (teal), L/R each.
+class IoBars : public juce::Component
+{
+public:
+    void update (EEzyQProcessor& p)
+    {
+        for (size_t i = 0; i < 4; ++i)
+        {
+            const float v = p.ioPeak[i].exchange (0.0f);
+            lvl[i] = juce::jmax (v, lvl[i] * 0.88f);
+            hold[i < 2 ? 0 : 1] = juce::jmax (hold[i < 2 ? 0 : 1], lvl[i]);
+        }
+        if (++ticks > 45) { ticks = 0; hold[0] = hold[1] = 0.0f; }
+        repaint();
+    }
+    void paint (juce::Graphics&) override;
+private:
+    std::array<float, 4> lvl {}; std::array<float, 2> hold {}; int ticks = 0;
+};
 
 class EEzyQEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -139,7 +161,8 @@ private:
     ui::LookAndFeel lnf;
     juce::Component content;
     juce::ComboBox presetBox;
-    juce::TextButton prevButton { "<" }, nextButton { ">" }, cleanButton { "Smart Clean" };
+    juce::TextButton prevButton { "<" }, nextButton { ">" }, cleanButton { "Smart Clean" }, easyButton { "Easy" }, expertButton { "Expert" };
+    void setEasy (bool);
     juce::Label status;
     ui::Choice analyzerChoice;
     ui::SpectrumView spectrum;
@@ -147,6 +170,8 @@ private:
     ui::Card outCard { "OUTPUT", juce::Colours::white };
     ui::Toggle autoGainToggle;
     ui::Knob outKnob;
+    ui::Knob widthKnob;
+    IoBars bars;
     juce::Label autoGainLabel;
     float meter = 0.0f;
     int statusTicks = 0;

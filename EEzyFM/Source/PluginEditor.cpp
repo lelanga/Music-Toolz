@@ -514,7 +514,7 @@ EEzyEditor::EEzyEditor (EEzyProcessor& p)
     voiceCount.setFont (juce::FontOptions (11.0f));
     voiceCount.setColour (juce::Label::textColourId, col::dim);
 
-    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevButton, &nextButton, &voiceCount, &algoCard, &scopeCard })
+    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevButton, &nextButton, &voiceCount, &algoCard, &scopeCard, &easyButton, &expertButton })
         content.addAndMakeVisible (c);
     for (auto* c : std::initializer_list<juce::Component*> { &algoView, &feedbackKnob, &algoPrev, &algoNext })
         algoCard.addAndMakeVisible (c);
@@ -529,7 +529,8 @@ EEzyEditor::EEzyEditor (EEzyProcessor& p)
                                                 new Knob (s, ez::id::glide, "Glide", col::voice), new Knob (s, ez::id::bendRange, "Bend", col::voice) });
     mpeCard = addCard ("MPE", col::mpe, { new Toggle (s, ez::id::mpeOn, "Enabled", col::mpe), new Knob (s, ez::id::mpeBend, "Note Bend", col::mpe),
                                           new Knob (s, ez::id::mpePress, "Pressure", col::mpe), new Knob (s, ez::id::mpeTimbre, "Timbre", col::mpe) });
-    masterCard = addCard ("MASTER", col::master, { new Knob (s, ez::id::gain, "Gain", col::master), new Knob (s, ez::id::ceiling, "Ceiling", col::master) });
+    masterCard = addCard ("MASTER", col::master, { new Knob (s, ez::id::gain, "Gain", col::master), new Knob (s, ez::id::ceiling, "Ceiling", col::master),
+                                                 new Knob (s, ez::id::width, "Width", col::master), new Toggle (s, ez::id::autoLevel, "Auto Level", col::master) });
     fxCards[0] = addCard ("SATURATE", col::sat, { new Knob (s, ez::id::satDrive, "Drive", col::sat), new Knob (s, ez::id::satMix, "Mix", col::sat) });
     fxCards[1] = addCard ("FILTER", col::filter, { new Choice (s, ez::id::fltType, "Type"), new Knob (s, ez::id::cutoff, "Cutoff", col::filter),
                                                    new Knob (s, ez::id::resonance, "Reso", col::filter) });
@@ -540,11 +541,16 @@ EEzyEditor::EEzyEditor (EEzyProcessor& p)
     fxCards[4] = addCard ("REVERB", col::reverb, { new Knob (s, ez::id::revSize, "Size", col::reverb), new Knob (s, ez::id::revDamp, "Damp", col::reverb),
                                                    new Knob (s, ez::id::revMix, "Mix", col::reverb) });
 
+    for (auto* b : { &easyButton, &expertButton }) { b->setColour (juce::TextButton::buttonOnColourId, col::op[0]); b->setClickingTogglesState (false); }
+    easyButton.onClick = [this] { setEasy (true); };
+    expertButton.onClick = [this] { setEasy (false); };
+
     setLookAndFeel (&lnf); // after children exist so every text box picks up the colours
     setResizable (true, true);
     setResizeLimits (kBaseW * 6 / 10, kBaseH * 6 / 10, kBaseW * 2, kBaseH * 2);
     getConstrainer()->setFixedAspectRatio ((double) kBaseW / kBaseH);
     setSize (kBaseW, kBaseH);
+    setEasy (proc.easyMode.load());
     startTimerHz (30);
 }
 
@@ -572,6 +578,15 @@ void EEzyEditor::buildPresetMenu()
             if (cat == presets[i].category) presetBox.addItem (presets[i].name, (int) i + 1);
     }
     presetBox.setSelectedId (proc.getCurrentProgram() + 1, juce::dontSendNotification);
+}
+
+void EEzyEditor::setEasy (bool e)
+{
+    proc.easyMode = e;
+    easyButton.setToggleState (e, juce::dontSendNotification);
+    expertButton.setToggleState (! e, juce::dontSendNotification);
+    for (auto* c : { voiceCard, mpeCard, fxCards[0], fxCards[2] }) c->setVisible (! e);
+    resized();
 }
 
 void EEzyEditor::stepPreset (int delta)
@@ -624,6 +639,8 @@ void EEzyEditor::resized()
     prevButton.setBounds (presetArea.removeFromLeft (32));
     nextButton.setBounds (presetArea.removeFromRight (32));
     presetBox.setBounds (presetArea.reduced (6, 0));
+    expertButton.setBounds (header.removeFromRight (64).withSizeKeepingCentre (64, 30));
+    easyButton.setBounds (header.removeFromRight (56).withSizeKeepingCentre (56, 30));
     voiceCount.setBounds (header.removeFromRight (120).withSizeKeepingCentre (120, 20));
     r.removeFromTop (8);
 
@@ -655,8 +672,13 @@ void EEzyEditor::resized()
         const float unitW = (float) (row.getWidth() - gap * ((int) items.size() - 1)) / (float) units;
         for (auto& [c, u] : items) { c->setBounds (row.removeFromLeft (juce::roundToInt (unitW * (float) u))); row.removeFromLeft (gap); }
     };
+    if (proc.easyMode.load())
+    {
+        layoutRow (r, { { fxCards[1], 3 }, { fxCards[3], 3 }, { fxCards[4], 3 }, { masterCard, 4 } });
+        return;
+    }
     const int rowH = (r.getHeight() - gap) / 2;
-    layoutRow (r.removeFromTop (rowH), { { voiceCard, 5 }, { mpeCard, 5 }, { masterCard, 2 } });
+    layoutRow (r.removeFromTop (rowH), { { voiceCard, 4 }, { mpeCard, 4 }, { masterCard, 4 } });
     r.removeFromTop (gap);
     layoutRow (r, { { fxCards[0], 2 }, { fxCards[1], 3 }, { fxCards[2], 3 }, { fxCards[3], 3 }, { fxCards[4], 3 } });
 }

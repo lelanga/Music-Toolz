@@ -43,6 +43,8 @@ public:
     std::atomic<bool> editorOpen { false };
     float getDynOffsetDb (int band) const noexcept { return bands[(size_t) band].getDynOffsetDb(); }
     float getAndResetPeak() noexcept { return peak.exchange (0.0f); }
+    std::array<std::atomic<float>, 4> ioPeak {}; // inL, inR, outL, outR (UI resets)
+    std::atomic<bool> easyMode { true };
     float getAutoGainDb() const noexcept { return autoGainDb.load(); }
     double getCurrentSampleRate() const noexcept { return sampleRate; }
 
@@ -52,7 +54,7 @@ private:
     struct BandParams { std::atomic<float> *on, *type, *freq, *gain, *q, *slope, *place, *dynThr, *dynRange, *solo; };
 
     std::array<BandParams, eq::kNumBands> bandParams {};
-    std::atomic<float> *pOutGain, *pAutoGain, *pAnalyzer;
+    std::atomic<float> *pOutGain, *pAutoGain, *pAnalyzer, *pWidth;
     std::array<eq::Band, eq::kNumBands> bands;
     std::array<eq::Biquad, 2> soloFilter;
     juce::SmoothedValue<float> outGain, autoGain;

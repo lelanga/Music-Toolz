@@ -23,6 +23,7 @@ EEzyProcessor::EEzyProcessor()
     pGlide = get (id::glide);      pBend = get (id::bendRange);    pFltType = get (id::fltType);   pCutoff = get (id::cutoff);
     pRes = get (id::resonance);    pDlyTime = get (id::dlyTime);   pDlyFb = get (id::dlyFb);      pDlyMix = get (id::dlyMix);
     pRevSize = get (id::revSize);  pRevDamp = get (id::revDamp);   pRevMix = get (id::revMix);    pGain = get (id::gain);
+    pWidth = get (id::width);      pAutoLevel = get (id::autoLevel);
     pCeiling = get (id::ceiling);  pSatDrive = get (id::satDrive); pSatMix = get (id::satMix);    pChRate = get (id::chRate);
     pChDepth = get (id::chDepth);  pChMix = get (id::chMix);       pMpeOn = get (id::mpeOn);      pMpeBend = get (id::mpeBend);
     pMpePress = get (id::mpePress); pMpeTimbre = get (id::mpeTimbre);
@@ -39,6 +40,8 @@ bool EEzyProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void EEzyProcessor::prepareToPlay (double sr, int samplesPerBlock)
 {
     sampleRate = sr;
+    levelSm.reset (sr, 0.15); levelSm.setCurrentAndTargetValue (1.0f);
+    widthSm.reset (sr, 0.03); widthSm.setCurrentAndTargetValue (pWidth->load());
     const auto maxBlock = juce::jmax (1, samplesPerBlock);
     monoBuffer.setSize (1, maxBlock, false, false, true);
 
@@ -318,6 +321,23 @@ void EEzyProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         reverb.processStereo (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
     }
 
+    // Stereo width (M/S) and Auto Level (compensates the level rise of stacked voices).
+    {
+        widthSm.setTargetValue (pWidth->load());
+        levelSm.setTargetValue (pAutoLevel->load() > 0.5f ? 1.0f / std::sqrt ((float) juce::jmax (1, count)) : 1.0f);
+        auto* bl = buffer.getWritePointer (0);
+        auto* br = buffer.getWritePointer (1);
+        const bool wide = widthSm.isSmoothing() || std::abs (widthSm.getTargetValue() - 1.0f) > 0.001f;
+        const bool lev = levelSm.isSmoothing() || levelSm.getTargetValue() < 0.9999f;
+        if (wide || lev)
+            for (int i = 0; i < numSamples; ++i)
+            {
+                const float w = widthSm.getNextValue(), g = levelSm.getNextValue();
+                const float m = 0.5f * (bl[i] + br[i]), s = 0.5f * (bl[i] - br[i]) * w;
+                bl[i] = (m + s) * g; br[i] = (m - s) * g;
+            }
+    }
+
     outGain.setGainDecibels (pGain->load());
     outGain.process (ctx);
     const float ceilingDb = pCeiling->load();
@@ -382,6 +402,7 @@ void EEzyProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram.load(), nullptr);
+    state.setProperty ("easy", easyMode.load(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -391,6 +412,7 @@ void EEzyProcessor::setStateInformation (const void* data, int size)
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     auto tree = juce::ValueTree::fromXml (*xml);
     currentProgram = juce::jlimit (0, getNumPrograms() - 1, (int) tree.getProperty ("program", 0));
+    easyMode = (bool) tree.getProperty ("easy", true);
     apvts.replaceState (tree);
 }
 

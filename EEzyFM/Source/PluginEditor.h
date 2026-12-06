@@ -127,6 +127,7 @@ private:
     void timerCallback() override;
     void buildPresetMenu();
     void stepPreset (int delta);
+    void setEasy (bool);
     ui::Card* addCard (const juce::String& title, juce::Colour accent, std::initializer_list<juce::Component*> items);
 
     EEzyProcessor& proc;
@@ -136,6 +137,7 @@ private:
     juce::ComboBox presetBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, algoPrev { "<" }, algoNext { ">" };
     juce::Label voiceCount;
+    juce::TextButton easyButton { "Easy" }, expertButton { "Expert" };
     ui::Card algoCard { "ALGORITHM", juce::Colours::white }, scopeCard { "OUTPUT", juce::Colours::white };
     ui::AlgorithmView algoView;
     ui::Knob feedbackKnob;

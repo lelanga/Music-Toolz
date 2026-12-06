@@ -684,9 +684,17 @@ void BandStrip::select (int b)
         controls.add (comp);
         addAndMakeVisible (comp);
     }
+    for (int i = 5; i < controls.size(); ++i) controls[i]->setVisible (! easy);
     refreshPills();
     resized();
     repaint();
+}
+
+void BandStrip::setEasy (bool e)
+{
+    easy = e;
+    for (int i = 5; i < controls.size(); ++i) controls[i]->setVisible (! easy);
+    resized();
 }
 
 void BandStrip::resized()
@@ -698,9 +706,9 @@ void BandStrip::resized()
     if (controls.isEmpty()) return;
     const auto weight = [] (juce::Component* c) { return dynamic_cast<Knob*> (c) != nullptr ? 1.0f : dynamic_cast<Choice*> (c) != nullptr ? 1.6f : 0.9f; };
     float total = 0.0f;
-    for (auto* c : controls) total += weight (c);
+    for (auto* c : controls) if (c->isVisible()) total += weight (c);
     const float unit = (float) r.getWidth() / total;
-    for (auto* c : controls) c->setBounds (r.removeFromLeft (juce::roundToInt (unit * weight (c))).reduced (3, 0));
+    for (auto* c : controls) if (c->isVisible()) c->setBounds (r.removeFromLeft (juce::roundToInt (unit * weight (c))).reduced (3, 0));
 }
 } // namespace ui
 
@@ -708,7 +716,8 @@ void BandStrip::resized()
 EEzyQEditor::EEzyQEditor (EEzyQProcessor& p)
     : AudioProcessorEditor (p), proc (p),
       analyzerChoice (p.apvts, id::analyzer, "Analyzer"), spectrum (p), strip (p.apvts),
-      autoGainToggle (p.apvts, id::autoGain, "Auto Gain", col::accent), outKnob (p.apvts, id::outGain, "Output", col::text)
+      autoGainToggle (p.apvts, id::autoGain, "Auto Gain", col::accent), outKnob (p.apvts, id::outGain, "Output", col::text),
+      widthKnob (p.apvts, id::width, "Width", col::band[2])
 {
     addAndMakeVisible (content);
 
@@ -744,16 +753,21 @@ EEzyQEditor::EEzyQEditor (EEzyQProcessor& p)
     spectrum.onSelect = [this] (int b) { strip.select (b); };
     strip.onSelect = [this] (int b) { spectrum.selected = b; spectrum.repaint(); };
 
-    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevButton, &nextButton, &cleanButton, &analyzerChoice, &spectrum, &status, &strip, &outCard })
+    for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevButton, &nextButton, &cleanButton, &analyzerChoice, &spectrum, &status, &strip, &outCard, &easyButton, &expertButton })
         content.addAndMakeVisible (c);
-    for (auto* c : std::initializer_list<juce::Component*> { &autoGainToggle, &outKnob, &autoGainLabel })
+    for (auto* c : std::initializer_list<juce::Component*> { &autoGainToggle, &outKnob, &widthKnob, &bars, &autoGainLabel })
         outCard.addAndMakeVisible (c);
+
+    for (auto* b : { &easyButton, &expertButton }) { b->setColour (juce::TextButton::buttonOnColourId, col::accent); b->setClickingTogglesState (false); }
+    easyButton.onClick = [this] { setEasy (true); };
+    expertButton.onClick = [this] { setEasy (false); };
 
     setLookAndFeel (&lnf);
     setResizable (true, true);
     setResizeLimits (kBaseW * 6 / 10, kBaseH * 6 / 10, kBaseW * 2, kBaseH * 2);
     getConstrainer()->setFixedAspectRatio ((double) kBaseW / kBaseH);
     setSize (kBaseW, kBaseH);
+    setEasy (proc.easyMode.load());
     proc.editorOpen = true;
     startTimerHz (30);
 }
@@ -763,6 +777,33 @@ EEzyQEditor::~EEzyQEditor()
     proc.editorOpen = false;
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+    void IoBars::paint (juce::Graphics& g)
+    {
+        auto r = getLocalBounds().toFloat();
+        auto txt = r.removeFromBottom (14.0f);
+        const float w = r.getWidth() / 4.0f;
+        for (int i = 0; i < 4; ++i)
+        {
+            auto a = juce::Rectangle<float> (r.getX() + w * (float) i + (i >= 2 ? 6.0f : 0.0f), r.getY(), w - 4.0f, r.getHeight());
+            g.setColour (col::well); g.fillRoundedRectangle (a, 2.0f);
+            const float db = juce::Decibels::gainToDecibels (lvl[(size_t) i], -48.0f);
+            g.setColour (lvl[(size_t) i] > 0.97f ? col::band[4] : (i < 2 ? col::dim : col::accent));
+            g.fillRoundedRectangle (a.withTop (a.getBottom() - a.getHeight() * (db + 48.0f) / 48.0f), 2.0f);
+        }
+        g.setFont (juce::FontOptions (10.0f)); g.setColour (col::text);
+        const auto s = [] (float v) { return v < 0.001f ? juce::String ("-inf") : juce::String (juce::Decibels::gainToDecibels (v), 1); };
+        g.drawText ("IN " + s (hold[0]) + "   OUT " + s (hold[1]), txt, juce::Justification::centred);
+    }
+
+void EEzyQEditor::setEasy (bool e)
+{
+    proc.easyMode = e;
+    easyButton.setToggleState (e, juce::dontSendNotification);
+    expertButton.setToggleState (! e, juce::dontSendNotification);
+    analyzerChoice.setVisible (! e);
+    strip.setEasy (e);
 }
 
 void EEzyQEditor::stepPreset (int delta)
@@ -780,6 +821,7 @@ void EEzyQEditor::timerCallback()
     if (statusTicks > 0 && --statusTicks == 0) status.setText ({}, juce::dontSendNotification);
 
     meter = juce::jmax (proc.getAndResetPeak(), meter * 0.85f);
+    bars.update (proc);
     const bool autoOn = proc.apvts.getRawParameterValue (id::autoGain)->load() > 0.5f;
     autoGainLabel.setText (autoOn ? "Auto " + juce::String (proc.getAutoGainDb(), 1) + " dB" : "Peak " + juce::String (juce::Decibels::gainToDecibels (meter, -60.0f), 1) + " dB",
                            juce::dontSendNotification);
@@ -811,6 +853,9 @@ void EEzyQEditor::resized()
     prevButton.setBounds (presetArea.removeFromLeft (30));
     nextButton.setBounds (presetArea.removeFromRight (30));
     presetBox.setBounds (presetArea.reduced (6, 0));
+    expertButton.setBounds (header.removeFromRight (64).withSizeKeepingCentre (64, 30));
+    easyButton.setBounds (header.removeFromRight (56).withSizeKeepingCentre (56, 30));
+    header.removeFromRight (8);
     cleanButton.setBounds (header.removeFromRight (110).withSizeKeepingCentre (110, 30));
     header.removeFromRight (8);
     analyzerChoice.setBounds (header.removeFromRight (110).withTrimmedTop (-4));
@@ -821,11 +866,13 @@ void EEzyQEditor::resized()
     spectrum.setBounds (r);
     status.setBounds (r.getRight() - 280, r.getY() + 6, 266, 18); // overlay, top-right of the display
 
-    outCard.setBounds (bottom.removeFromRight (190));
+    outCard.setBounds (bottom.removeFromRight (300));
     bottom.removeFromRight (8);
     strip.setBounds (bottom);
     auto oc = outCard.content();
     autoGainLabel.setBounds (oc.removeFromBottom (16));
-    autoGainToggle.setBounds (oc.removeFromLeft (oc.getWidth() / 2));
+    bars.setBounds (oc.removeFromLeft (80).reduced (0, 2));
+    autoGainToggle.setBounds (oc.removeFromRight (70));
+    widthKnob.setBounds (oc.removeFromLeft (oc.getWidth() / 2));
     outKnob.setBounds (oc);
 }

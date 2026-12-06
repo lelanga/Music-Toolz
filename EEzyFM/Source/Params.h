@@ -65,6 +65,8 @@ namespace id
     inline constexpr const char* mpeTimbre = "mpeTimbre";
     inline constexpr const char* gain      = "gain";
     inline constexpr const char* ceiling   = "ceiling";
+    inline constexpr const char* width     = "width";
+    inline constexpr const char* autoLevel = "autoLevel";
 }
 
 enum class VoiceMode { poly = 0, mono, legato };
@@ -140,6 +142,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     l.add (fl (id::gain, "Output Gain", { -36.0f, 12.0f, 0.1f }, -6.0f, "dB"));
     l.add (fl (id::ceiling, "Limiter Ceiling", { -12.0f, 0.0f, 0.1f }, -0.3f, "dB"));
+    l.add (fl (id::width, "Stereo Width", { 0.0f, 2.0f }, 1.0f));
+    l.add (std::make_unique<AudioParameterBool> (pid (id::autoLevel), "Auto Level", false));
     return l;
 }
 } // namespace ez

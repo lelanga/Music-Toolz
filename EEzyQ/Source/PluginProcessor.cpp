@@ -48,6 +48,7 @@ EEzyQProcessor::EEzyQProcessor()
     pOutGain = get (id::outGain);
     pAutoGain = get (id::autoGain);
     pAnalyzer = get (id::analyzer);
+    pWidth = get (id::width);
 }
 
 bool EEzyQProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -83,6 +84,8 @@ void EEzyQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const bool feedUi = editorOpen.load (std::memory_order_relaxed);
     if (feedUi && (analyzerMode == 1 || analyzerMode == 3)) preFifo.push (l, r, n);
 
+    const auto peakOf = [&] (int c) { return c < numCh ? buffer.getMagnitude (c, 0, n) : 0.0f; };
+    const float inPkL = peakOf (0), inPkR = r != nullptr ? peakOf (1) : inPkL;
     const bool useAutoGain = pAutoGain->load() > 0.5f;
     const auto blockPower = [&]
     {
@@ -128,6 +131,16 @@ void EEzyQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         for (auto& band : bands) band.process (l, r, n); // disabled bands return immediately
     }
 
+    if (r != nullptr && soloBand < 0 && std::abs (pWidth->load() - 100.0f) > 0.5f)
+    {
+        const float w = pWidth->load() * 0.01f;
+        for (int i = 0; i < n; ++i)
+        {
+            const float m = 0.5f * (l[i] + r[i]), s = 0.5f * (l[i] - r[i]) * w;
+            l[i] = m + s; r[i] = m - s;
+        }
+    }
+
     if (useAutoGain && soloBand < 0)
     {
         outPower += avg * (blockPower() - outPower);
@@ -156,6 +169,9 @@ void EEzyQProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     for (int c = numCh; c < buffer.getNumChannels(); ++c)
         buffer.clear (c, 0, n);
 
+    const auto keep = [] (std::atomic<float>& a, float v) { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); };
+    keep (ioPeak[0], inPkL); keep (ioPeak[1], inPkR);
+    keep (ioPeak[2], buffer.getMagnitude (0, 0, n)); keep (ioPeak[3], r != nullptr ? buffer.getMagnitude (1, 0, n) : buffer.getMagnitude (0, 0, n));
     if (blockPeak > peak.load (std::memory_order_relaxed)) peak.store (blockPeak, std::memory_order_relaxed);
     if (feedUi && analyzerMode >= 2) postFifo.push (l, r, n);
 }
@@ -183,6 +199,7 @@ void EEzyQProcessor::setCurrentProgram (int index)
         set (bandId (b, "place"), 0.0f);   set (bandId (b, "dynThr"), -24.0f);      set (bandId (b, "dynRange"), 0.0f);
         set (bandId (b, "solo"), 0.0f);
     }
+    set (id::width, 100.0f);
     for (const auto& pb : presets()[(size_t) index].bands)
     {
         const int b = pb.band;
@@ -198,6 +215,7 @@ void EEzyQProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = apvts.copyState();
     state.setProperty ("program", currentProgram.load(), nullptr);
+    state.setProperty ("easy", easyMode.load(), nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, dest);
 }
 
@@ -207,6 +225,7 @@ void EEzyQProcessor::setStateInformation (const void* data, int size)
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
     auto tree = juce::ValueTree::fromXml (*xml);
     currentProgram = juce::jlimit (0, getNumPrograms() - 1, (int) tree.getProperty ("program", 0));
+    easyMode = (bool) tree.getProperty ("easy", true);
     apvts.replaceState (tree);
 }
 

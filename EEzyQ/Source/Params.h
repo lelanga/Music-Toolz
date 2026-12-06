@@ -23,6 +23,7 @@ namespace id
     inline constexpr const char* outGain  = "outGain";
     inline constexpr const char* autoGain = "autoGain";
     inline constexpr const char* analyzer = "analyzer";
+    inline constexpr const char* width    = "width";
 }
 
 struct BandDefaults { bool on; Type type; float freq; };
@@ -76,6 +77,8 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
 
     l.add (std::make_unique<AudioParameterFloat> (pid (id::outGain), "Output Gain", NormalisableRange<float> (-24.0f, 24.0f, 0.01f), 0.0f,
                                                   AudioParameterFloatAttributes().withStringFromValueFunction (dbText)));
+    l.add (std::make_unique<AudioParameterFloat> (pid (id::width), "Width", NormalisableRange<float> (0.0f, 200.0f, 1.0f), 100.0f,
+                                                  AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v)) + " %"; })));
     l.add (std::make_unique<AudioParameterBool> (pid (id::autoGain), "Auto Gain", false));
     l.add (std::make_unique<AudioParameterChoice> (pid (id::analyzer), "Analyzer", StringArray { "Off", "Pre", "Post", "Pre + Post" }, 3));
     return l;
