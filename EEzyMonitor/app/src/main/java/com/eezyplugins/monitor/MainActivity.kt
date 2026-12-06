@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -331,19 +332,19 @@ class MainActivity : ComponentActivity() {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("EEzy", color = spec.text, fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1)
+                    Text("EEzy", color = spec.text, fontWeight = FontWeight.Black, fontSize = 20.sp, maxLines = 1, softWrap = false)
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        "Monitor", fontWeight = FontWeight.Black, fontSize = 22.sp, maxLines = 1,
+                        "Monitor", fontWeight = FontWeight.Black, fontSize = 20.sp, maxLines = 1, softWrap = false,
                         style = TextStyle(brush = Brush.linearGradient(listOf(spec.series[0], spec.series[1 % spec.series.size], spec.series[2 % spec.series.size]))),
                     )
                 }
                 Text("by lelanga", color = spec.dim, fontSize = 11.sp, maxLines = 1)
             }
-            IconButton(onClick = onReset) { Icon(Icons.Filled.Refresh, "Reset measurement", tint = spec.text) }
-            IconButton(onClick = onEdit) { Icon(if (editing) Icons.Filled.Close else Icons.Filled.Edit, "Edit layout", tint = if (editing) spec.accent else spec.text) }
-            IconButton(onClick = onHistory) { Icon(Icons.AutoMirrored.Filled.List, "History", tint = spec.text) }
-            IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = spec.text) }
+            IconButton(onClick = onReset, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Refresh, "Reset measurement", tint = spec.text) }
+            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) { Icon(if (editing) Icons.Filled.Close else Icons.Filled.Edit, "Edit layout", tint = if (editing) spec.accent else spec.text) }
+            IconButton(onClick = onHistory, modifier = Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Filled.List, "History", tint = spec.text) }
+            IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Settings, "Settings", tint = spec.text) }
         }
     }
 
@@ -392,7 +393,7 @@ class MainActivity : ComponentActivity() {
             if (src != null) {
                 val live = if (status.running) "● " else ""
                 val fmtInfo = if (status.sampleRate > 0) "  ·  ${status.sampleRate / 1000.0} kHz  ·  ${status.channels} ch" else ""
-                Text("$live${status.label}$fmtInfo  ·  target ${settings.target.name}", color = if (status.running) spec.ok else spec.dim, fontSize = 12.sp, maxLines = 1)
+                Text("$live${status.label}$fmtInfo  ·  target ${settings.target.name}", color = if (status.running) spec.ok else spec.dim, fontSize = 12.sp, maxLines = 2)
             } else {
                 Text("Tap START to measure, or analyse a file. Target: ${settings.target.name}", color = spec.dim, fontSize = 12.sp)
             }
