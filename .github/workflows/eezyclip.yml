@@ -1,0 +1,138 @@
+name: EEzy CLIP
+
+on:
+  push:
+    branches: [main]
+    tags: ["eezyclip-v*"]
+    paths: ["EEzyCLIP/**", "Shared/**", ".github/workflows/eezyclip.yml"]
+  pull_request:
+    paths: ["EEzyCLIP/**", "Shared/**", ".github/workflows/eezyclip.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: EEzyCLIP
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -B build -G Xcode
+
+      - name: Build
+        run: cmake --build build --config Release --parallel -- -quiet
+
+      - name: Check architectures
+        run: |
+          for bin in "build/EEzyCLIP_artefacts/Release/VST3/EEzy CLIP.vst3/Contents/MacOS/EEzy CLIP" \
+                     "build/EEzyCLIP_artefacts/Release/AU/EEzy CLIP.component/Contents/MacOS/EEzy CLIP"; do
+            lipo -info "$bin"
+            lipo "$bin" -verify_arch arm64 x86_64
+          done
+
+      - name: Install and validate AU
+        run: |
+          bash scripts/install_mac.sh build Release
+          sleep 5
+          auval -v aufx Ezcl EEzy
+
+      - name: pluginval (VST3 + AU)
+        run: |
+          curl -sSfL -o pluginval.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q pluginval.zip
+          PV=pluginval.app/Contents/MacOS/pluginval
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/VST3/EEzy CLIP.vst3"
+          $PV --strictness-level 5 --skip-gui-tests --validate "$HOME/Library/Audio/Plug-Ins/Components/EEzy CLIP.component"
+
+      - name: Package
+        run: |
+          VERSION=$(sed -n 's/^project(EEzyCLIP VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          DIR="dist/EEzyCLIP-$VERSION-macOS"
+          mkdir -p "$DIR"
+          ditto "build/EEzyCLIP_artefacts/Release/VST3/EEzy CLIP.vst3" "$DIR/EEzy CLIP.vst3"
+          ditto "build/EEzyCLIP_artefacts/Release/AU/EEzy CLIP.component" "$DIR/EEzy CLIP.component"
+          codesign --force --deep --sign - "$DIR/EEzy CLIP.vst3" "$DIR/EEzy CLIP.component"
+          cp packaging/Install-Mac.command packaging/INSTALL.txt LICENSE "$DIR/"
+          chmod +x "$DIR/Install-Mac.command"
+          (cd dist && ditto -c -k --keepParent "$(basename "$DIR")" "$(basename "$DIR").zip")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eezyclip-macos
+          path: EEzyCLIP/dist/*.zip
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (x64)
+        run: cmake -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: pluginval (VST3)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pv
+          $plugin = Resolve-Path "build/EEzyCLIP_artefacts/Release/VST3/EEzy CLIP.vst3"
+          $p = Start-Process -FilePath pv/pluginval.exe -ArgumentList @("--strictness-level", "5", "--skip-gui-tests", "--validate", "`"$plugin`"") -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "pluginval failed with exit code $($p.ExitCode)" }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(EEzyCLIP VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $dir = "dist/EEzyCLIP-$version-Windows-x64"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item -Recurse "build/EEzyCLIP_artefacts/Release/VST3/EEzy CLIP.vst3" "$dir/"
+          Copy-Item packaging/Install-Windows.ps1, packaging/Install-Windows.bat, packaging/INSTALL.txt, LICENSE "$dir/"
+          Compress-Archive -Path $dir -DestinationPath "$dir.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eezyclip-windows
+          path: EEzyCLIP/dist/*.zip
+
+  # Publishes a GitHub Release when the version in EEzyCLIP/CMakeLists.txt has none yet
+  # (push to main), or for a pushed v* tag. Bump project(... VERSION x.y.z) to release.
+  release:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/eezyclip-v'))
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: EEzyCLIP/CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^project(EEzyCLIP VERSION \([0-9.]*\).*/\1/p' EEzyCLIP/CMakeLists.txt)
+          TAG="eezyclip-v$VERSION"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG already exists - bump the version in EEzyCLIP/CMakeLists.txt to publish a new one."
+            exit 0
+          fi
+          gh release create "$TAG" dist/*.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "EEzy CLIP v$VERSION" --generate-notes
