@@ -1,0 +1,209 @@
+name: EEzy Monitor (Android)
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["EEzyMonitor/**", ".github/workflows/eezymonitor.yml"]
+  pull_request:
+    paths: ["EEzyMonitor/**", ".github/workflows/eezymonitor.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: EEzyMonitor
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.EEZY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.EEZY_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EEZY_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EEZY_KEY_PASSWORD }}
+        run: |
+          KS="$RUNNER_TEMP/release.jks"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KS"
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            # No secrets yet: sign with a throwaway key so the APK still installs.
+            KEYSTORE_PASSWORD=$(openssl rand -hex 16); KEY_PASSWORD=$KEYSTORE_PASSWORD; KEY_ALIAS=preview
+            keytool -genkeypair -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=EEzy Monitor preview" -noprompt
+            echo "::warning::EEZY_KEYSTORE_* secrets are not set; this build is signed with a temporary preview key."
+            echo "SIGNING=preview" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$KEYSTORE_PASSWORD"; echo "::add-mask::$KEY_PASSWORD"
+          {
+            echo "EEZY_KEYSTORE_FILE=$KS"
+            echo "EEZY_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "EEZY_KEY_ALIAS=$KEY_ALIAS"
+            echo "EEZY_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Test DSP, lint, build APK + AAB
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace :dsp:test :app:lintRelease :app:assembleDebug :app:assembleRelease :app:bundleRelease 2>&1 | tee build.log
+
+      - name: Report build errors
+        if: failure()
+        run: |
+          [ -f build.log ] || exit 0
+          MSG=$( (grep -nE "^e: |error:|Error:|FAILED|What went wrong|Could not|Unresolved|Exception" build.log | head -60) | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')
+          echo "::error title=Gradle build failed::$MSG"
+          for f in app/build/reports/lint-results-release.txt; do
+            [ -f "$f" ] && echo "::error title=Lint::$(head -c 20000 "$f" | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          done
+          exit 0
+
+      - name: CPU and test summary
+        if: success()
+        run: grep -hE "CPU:|Demo:" build.log | sed 's/^/::notice::/' || true
+
+      - name: Collect outputs
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' app/build.gradle.kts)
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/EEzyMonitor-$VERSION.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "dist/EEzyMonitor-$VERSION.aab"
+          cp app/build/outputs/apk/debug/app-debug.apk dist/app-debug.apk
+          echo "$SIGNING" > dist/signing.txt
+          (cd dist && sha256sum EEzyMonitor-* > SHA256SUMS.txt)
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eezymonitor-android
+          path: EEzyMonitor/dist/
+
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 35]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: eezymonitor-android
+          path: EEzyMonitor/dist
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Launch app on emulator, demo signal, every theme
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          working-directory: EEzyMonitor
+          script: bash scripts/smoke.sh dist/app-debug.apk docs/screenshots/api${{ matrix.api }}
+
+      - name: Report smoke failure
+        if: failure()
+        run: |
+          if [ -f smoke.log ]; then
+            echo "::error title=Smoke test::$(tail -c 15000 smoke.log | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g')"
+          else
+            echo "::error title=Smoke test::no smoke.log (emulator did not boot or the script did not start)"
+          fi
+          exit 0
+
+      - name: Commit screenshots to the branch
+        continue-on-error: true
+        if: matrix.api == 35 && github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git diff --cached --quiet && exit 0
+          git commit -m "EEzy Monitor: update screenshots from emulator smoke test [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
+
+  # Publishes a GitHub Release for the version in app/build.gradle.kts when it has none yet.
+  # Branch builds publish a pre-release; main promotes it to the latest release.
+  release:
+    if: github.event_name == 'push'
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: eezymonitor-android
+          path: dist
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\([0-9.]*\)".*/\1/p' EEzyMonitor/app/build.gradle.kts)
+          TAG="eezymonitor-v$VERSION"
+          SIGNING=$(cat dist/signing.txt)
+          FILES="dist/EEzyMonitor-$VERSION.apk dist/EEzyMonitor-$VERSION.aab dist/SHA256SUMS.txt"
+          NOTES="$RUNNER_TEMP/notes.md"
+          {
+            echo "**EEzy Monitor $VERSION** by lelanga, a loudness meter for Android phones and tablets (Android 5.0+)."
+            echo
+            cat EEzyMonitor/store/release-notes-$VERSION.txt 2>/dev/null || true
+            echo
+            echo "### Install"
+            echo "1. On your Android device, download **EEzyMonitor-$VERSION.apk** below."
+            echo "2. Open it and allow installing from this source when asked."
+            echo "3. Launch EEzy Monitor and allow the microphone when you press START."
+            echo
+            echo "The .aab file is for Google Play upload."
+            if [ "$SIGNING" = "preview" ]; then
+              echo
+              echo "> Preview build signed with a temporary key. A later signed release may need you to uninstall this one first."
+            fi
+          } > "$NOTES"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
+              gh release edit "$TAG" --prerelease=false --latest --notes-file "$NOTES" --repo "$GITHUB_REPOSITORY"
+            elif [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)" = "true" ]; then
+              gh release upload "$TAG" $FILES --clobber --repo "$GITHUB_REPOSITORY"
+              gh release edit "$TAG" --notes-file "$NOTES" --repo "$GITHUB_REPOSITORY"
+            else
+              echo "Release $TAG is final; bump versionName to publish again."
+            fi
+            exit 0
+          fi
+          PRE=""
+          [ "$GITHUB_REF" = "refs/heads/main" ] || PRE="--prerelease"
+          gh release create "$TAG" $FILES --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "EEzy Monitor $VERSION (Android)" --notes-file "$NOTES" $PRE

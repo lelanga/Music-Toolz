@@ -1,0 +1,7 @@
+First release of EEzy Monitor, a professional loudness meter.
+- Momentary, short-term and integrated LUFS, LRA, true peak
+- Compliance checks for EBU R128, Spotify, YouTube, Apple, Netflix and more
+- Streaming normalization preview and smart issue detection
+- Mic, headphone-jack aux, USB audio and playback capture inputs
+- File analysis, 7 themes, session history and CSV export
+Free, no ads, no data leaves your device.

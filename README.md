@@ -1,6 +1,6 @@
 # Music-Toolz
 
-Original audio plug-ins by lelanga, published as **EEzy Plugins**. Every plug-in runs on macOS (Apple Silicon and Intel) and Windows x64.
+Original audio plug-ins and apps by lelanga, published as **EEzy Plugins**. Every plug-in runs on macOS (Apple Silicon and Intel) and Windows x64.
 
 | Plug-in | What it is | Formats |
 |---|---|---|
@@ -11,6 +11,7 @@ Original audio plug-ins by lelanga, published as **EEzy Plugins**. Every plug-in
 | [**EEzy CLIP**](EEzyCLIP) | 8-band clipper with 6 clip types, mid/side, oversampling and auto gain | VST3, AU |
 | [**EEzy Stereo**](EEzyStereo) | 4-band stereo imager with Stereoize, Bass Mono, Mono Guard and goniometer | VST3, AU |
 | [**EEzy Comp**](EEzyComp) | Compressor with 7 styles, mid/side, sidechain, Easy/Expert modes, Smart Set and 36 presets | VST3, AU |
+| [**EEzy Monitor**](EEzyMonitor) | Loudness meter app (LUFS, LRA, true peak, targets, smart issue detection) for phones and tablets | Android APK |
 
 **Download:** [Releases page](https://github.com/lelanga/Music-Toolz/releases). Each plug-in has its own release with Mac and Windows zips.
 **Install:** see the installation guides for [EEzy FM](EEzyFM/README.md#installation-guide), [EEzy Q](EEzyQ/README.md#installation-guide), [EEzy Comp](EEzyComp/README.md#installation-guide) and [EEzy L](EEzyL/README.md#installation-guide), [EEzy SAT](EEzySAT/README.md#installation-guide), [EEzy CLIP](EEzyCLIP/README.md#installation-guide) and [EEzy Stereo](EEzyStereo/README.md#installation-guide).
