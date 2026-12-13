@@ -1,0 +1,27 @@
+; EEzy Plugins Bundle - Windows installer (Inno Setup). Placeholders are filled by build.ps1.
+#define AppName "EEzy Plugins Bundle"
+[Setup]
+AppId={{6F1D2C54-9B1E-4E55-8B7A-0E3E5C0B1E01}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher=lelanga
+DefaultDirName={commoncf64}\VST3
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+Uninstallable=yes
+UninstallDisplayName={#AppName}
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+PrivilegesRequired=admin
+Compression=lzma2
+SolidCompression=yes
+OutputDir={#OutDir}
+OutputBaseFilename=EEzy-Plugins-Bundle-Windows-Setup
+WizardStyle=modern
+[Types]
+Name: "full"; Description: "All plug-ins"
+Name: "custom"; Description: "Choose plug-ins"; Flags: iscustom
+[Components]
+;@COMPONENTS@
+[Files]
+;@FILES@
