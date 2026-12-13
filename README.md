@@ -23,3 +23,6 @@ Original audio plug-ins by lelanga, published as **EEzy Plugins**. Every plug-in
 ![EEzy Comp](EEzyComp/docs/eezy-comp.png)
 ![EEzy Q](EEzyQ/docs/eezy-q.png)
 ![EEzy FM](EEzyFM/docs/eezy-fm.png)
+
+
+**Changelogs:** each plug-in folder has a `CHANGELOG.md` (newest first), updated with every change.

@@ -1,6 +1,7 @@
 // EEzy Synth by lelanga (EEzy Plugins): light-CPU wavetable/sample synth with preset import, smart macros, Easy and Expert modes.
 #include "EEzyDsp.h"
 #include "EEzyUI.h"
+#include "UiQa.h"
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "Import.h"
 #include <mutex>
@@ -18,6 +19,8 @@ public:
         auto& p = engine.p;
         I ("aSrc", &p.aSrc); I ("bOn", &p.bOn); I ("uni", &p.uni); I ("fType", &p.fType); I ("l1Shape", &p.lfoShape[0]); I ("l2Shape", &p.lfoShape[1]);
         I ("poly", &p.poly); I ("mono", &p.mono); I ("autoLvl", &p.autoLevel); I ("quality", &p.quality);
+        I ("subWave", &p.subWave); I ("subOct", &p.subOct); I ("l1Sync", &p.lfoSync[0]); I ("l2Sync", &p.lfoSync[1]); I ("glideMode", &p.glideMode); I ("mpe", &p.mpe); I ("dlySync", &p.dlySync);
+        F ("pEnv", &p.pEnv); F ("pEnvT", &p.pEnvT); F ("vibD", &p.vibD); F ("vibR", &p.vibR); F ("vibF", &p.vibF); F ("mpeBend", &p.mpeBend); F ("mpeP", &p.mpeP); F ("mpeS", &p.mpeS);
         F ("aPos", &p.aPos); F ("aLvl", &p.aLevel); F ("aTune", &p.aTune); F ("aFine", &p.aFine);
         F ("bPos", &p.bPos); F ("bLvl", &p.bLevel); F ("bTune", &p.bTune); F ("bFine", &p.bFine);
         F ("uniDet", &p.uniDetune); F ("uniSpr", &p.uniSpread); F ("sub", &p.sub); F ("noise", &p.noise);
@@ -72,6 +75,13 @@ public:
         const int n = buf.getNumSamples(); buf.clear();
         keyState.processNextMidiBuffer (midi, 0, n, true);
         syncEngine();
+        if (auto* ph = getPlayHead())
+            if (auto pos = ph->getPosition())
+            {
+                if (auto b = pos->getBpm()) engine.bpm = juce::jlimit (20.0, 400.0, *b);
+                engine.havePpq = pos->getIsPlaying() && pos->getPpqPosition().hasValue();
+                if (engine.havePpq) engine.ppq = *pos->getPpqPosition();
+            }
         if (tmpL.size() < (size_t) n) { return; } // prepare() sized buffers; never allocate here
         int pos = 0;
         const auto renderTo = [&] (int upto)
@@ -83,9 +93,12 @@ public:
         {
             const auto msg = m.getMessage(); const int at = juce::jlimit (pos, n, m.samplePosition);
             renderTo (at);
-            if (msg.isNoteOn()) engine.noteOn (msg.getNoteNumber(), msg.getFloatVelocity());
-            else if (msg.isNoteOff()) engine.noteOff (msg.getNoteNumber());
-            else if (msg.isPitchWheel()) engine.setPitchBend ((float) (msg.getPitchWheelValue() - 8192) / 8192.0f);
+            const int ch = msg.getChannel();
+            if (msg.isNoteOn()) engine.noteOn (msg.getNoteNumber(), msg.getFloatVelocity(), ch);
+            else if (msg.isNoteOff()) engine.noteOff (msg.getNoteNumber(), ch);
+            else if (msg.isPitchWheel()) engine.setPitchBend (ch, (float) (msg.getPitchWheelValue() - 8192) / 8192.0f);
+            else if (msg.isChannelPressure()) engine.setPressure (ch, (float) msg.getChannelPressureValue() / 127.0f);
+            else if (msg.isController() && msg.getControllerNumber() == 74) engine.setSlide (ch, (float) msg.getControllerValue() / 127.0f);
             else if (msg.isControllerOfType (1)) engine.setModWheel ((float) msg.getControllerValue() / 127.0f);
             else if (msg.isControllerOfType (64)) engine.setSustain (msg.getControllerValue() >= 64);
             else if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.allNotesOff();
@@ -95,6 +108,12 @@ public:
         std::memcpy (l, tmpL.data(), sizeof (float) * (size_t) n);
         if (buf.getNumChannels() > 1) std::memcpy (buf.getWritePointer (1), tmpR.data(), sizeof (float) * (size_t) n);
         else for (int i = 0; i < n; ++i) l[i] = 0.5f * (tmpL[(size_t) i] + tmpR[(size_t) i]);
+        if (scopeOn.load (std::memory_order_relaxed))
+        {
+            int h = scopeHead.load (std::memory_order_relaxed);
+            for (int i = 0; i < n; ++i) { scopeBuf[(size_t) (h & (kScope - 1))].store (0.5f * (tmpL[(size_t) i] + tmpR[(size_t) i]), std::memory_order_relaxed); ++h; }
+            scopeHead.store (h, std::memory_order_release);
+        }
         eezy::peakStore (meters.inL, engine.preL.exchange (0.0f)); eezy::peakStore (meters.inR, engine.preR.exchange (0.0f));
         eezy::peakStore (meters.outL, engine.outL.exchange (0.0f)); eezy::peakStore (meters.outR, engine.outR.exchange (0.0f));
         voices.store (engine.activeVoices(), std::memory_order_relaxed);
@@ -332,6 +351,8 @@ public:
     }
 
     struct FB { std::atomic<float>* src; float* dst; }; struct IB { std::atomic<float>* src; int* dst; };
+    static constexpr int kScope = 4096;
+    std::array<std::atomic<float>, kScope> scopeBuf {}; std::atomic<int> scopeHead { 0 }; std::atomic<bool> scopeOn { false };
     es::Engine engine; ui::IOMeters::Source meters;
     std::atomic<int> currentProgram { 0 }, voices { 0 }; std::atomic<float> cpu { 0 }; std::atomic<bool> easyMode { true };
     juce::AudioProcessorValueTreeState apvts; juce::MidiKeyboardState keyState;
@@ -346,13 +367,16 @@ private:
     juce::ValueTree userState { "USER" }; std::array<std::vector<float>, 2> snap;
     std::vector<float> tmpL, tmpR;
     double sampleRate = 44100.0;
+public:
+    double getSR() const { return sampleRate; }
 };
 
 // ============================== Editor ============================================================================
 namespace syui
 {
 using namespace ui;
-// Wavetable scope: ghost frames + the live frame of Osc A (and B).
+// Left: wavetable with ghost frames and the LIVE (modulated) frame position of the newest note, so it moves with LFOs, envelopes and MPE.
+// Right: triggered oscilloscope of the real output, locked to the note's period so the picture stands still while it plays.
 class WaveView : public juce::Component
 {
 public:
@@ -361,41 +385,68 @@ public:
     {
         const auto b = getLocalBounds().toFloat();
         g.setColour (col::card); g.fillRoundedRectangle (b, 10.0f); g.setColour (col::cardEdge); g.drawRoundedRectangle (b.reduced (0.5f), 10.0f, 1.0f);
-        auto r = b.reduced (12.0f, 10.0f); auto head = r.removeFromTop (16.0f);
-        g.setFont (juce::FontOptions (11.5f, juce::Font::bold)); g.setColour (col::text.withAlpha (0.9f));
-        const bool bOn = proc.getParam ("bOn") > 0.5f; const bool samp = proc.getParam ("aSrc") > 0.5f && proc.bankLoaded();
-        auto ta = proc.displayTable (false); auto tb = proc.displayTable (true);
-        g.setColour (col::accent); g.fillEllipse (head.removeFromLeft (7).withSizeKeepingCentre (7, 7)); head.removeFromLeft (7);
-        g.setColour (col::text.withAlpha (0.9f));
-        g.drawText (samp ? juce::String ("OSC A  -  SAMPLE") : "OSC A  -  " + juce::String (ta->name).toUpperCase(), head.removeFromLeft (head.getWidth() * 0.6f), juce::Justification::centredLeft);
-        g.setColour (col::dim); g.setFont (juce::FontOptions (10.5f));
-        g.drawText (proc.importedName.isNotEmpty() ? "Imported: " + proc.importedName : juce::String(), head, juce::Justification::centredRight);
-        g.setColour (col::well); g.fillRoundedRectangle (r, 6.0f);
-        const auto draw = [&] (const es::Wavetable& t, float pos, juce::Colour c)
-        {
-            const int frames = t.frames; const int ghosts = juce::jmin (frames, 14);
-            const float fpos = pos * (float) (frames - 1);
-            for (int k = 0; k < ghosts; ++k)
-            {
-                const int f = frames == 1 ? 0 : (int) std::round ((double) k * (frames - 1) / juce::jmax (1, ghosts - 1));
-                strokeFrame (g, t, (float) f, r, c.withAlpha (0.10f), 1.0f);
-            }
-            strokeFrame (g, t, fpos, r, c.withAlpha (0.25f), 5.0f); strokeFrame (g, t, fpos, r, c, 2.0f);
-        };
-        if (samp) { g.setColour (col::dim); g.drawText ("Playing the loaded sample / SFZ on Osc A", r, juce::Justification::centred); }
-        else draw (*ta, proc.getParam ("aPos"), col::accent);
-        if (bOn) draw (*tb, proc.getParam ("bPos"), col::band[3]);
+        auto inner = b.reduced (12.0f, 10.0f);
+        auto left = inner.removeFromLeft (inner.getWidth() * 0.56f); inner.removeFromLeft (10.0f);
+        paintTable (g, left); paintScope (g, inner);
     }
     void tick() { repaint(); }
 private:
+    void header (juce::Graphics& g, juce::Rectangle<float>& r, const juce::String& title, juce::Colour dot, const juce::String& right = {})
+    {
+        auto head = r.removeFromTop (16.0f);
+        g.setColour (dot); g.fillEllipse (head.removeFromLeft (7).withSizeKeepingCentre (7, 7)); head.removeFromLeft (7);
+        g.setFont (juce::FontOptions (11.5f, juce::Font::bold)); g.setColour (col::text.withAlpha (0.9f)); g.drawText (title, head.removeFromLeft (head.getWidth() * 0.62f), juce::Justification::centredLeft);
+        g.setColour (col::dim); g.setFont (juce::FontOptions (10.5f)); g.drawText (right, head, juce::Justification::centredRight);
+    }
+    void paintTable (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        const bool bOn = proc.getParam ("bOn") > 0.5f; const bool samp = proc.getParam ("aSrc") > 0.5f && proc.bankLoaded();
+        auto ta = proc.displayTable (false); auto tb = proc.displayTable (true);
+        const bool live = proc.voices.load() > 0;
+        header (g, r, samp ? juce::String ("OSC A  -  SAMPLE") : "OSC A  -  " + juce::String (ta->name).toUpperCase(), col::accent,
+                proc.importedName.isNotEmpty() ? "Imported: " + proc.importedName : juce::String());
+        g.setColour (col::well); g.fillRoundedRectangle (r, 6.0f);
+        const auto draw = [&] (const es::Wavetable& t, float pos, juce::Colour c)
+        {
+            const int frames = t.frames, ghosts = juce::jmin (frames, 14); const float fpos = pos * (float) (frames - 1);
+            for (int k = 0; k < ghosts; ++k) strokeFrame (g, t, frames == 1 ? 0.0f : (float) std::round ((double) k * (frames - 1) / juce::jmax (1, ghosts - 1)), r, c.withAlpha (0.10f), 1.0f);
+            strokeFrame (g, t, fpos, r, c.withAlpha (0.25f), 5.0f); strokeFrame (g, t, fpos, r, c, 2.0f);
+        };
+        if (samp) { g.setColour (col::dim); g.drawText ("Playing the loaded sample / SFZ on Osc A", r, juce::Justification::centred); }
+        else draw (*ta, live ? proc.engine.livePosA.load() : proc.getParam ("aPos"), col::accent);
+        if (bOn) draw (*tb, live ? proc.engine.livePosB.load() : proc.getParam ("bPos"), col::band[3]);
+    }
+    void paintScope (juce::Graphics& g, juce::Rectangle<float> r)
+    {
+        header (g, r, "LIVE OUTPUT", col::band[1], proc.voices.load() > 0 ? "synced to note" : "waiting for notes");
+        g.setColour (col::well); g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (col::cardEdge); g.drawHorizontalLine ((int) r.getCentreY(), r.getX() + 4, r.getRight() - 4);
+        constexpr int N = SynthProcessor::kScope;
+        const int head = proc.scopeHead.load (std::memory_order_acquire); const double sr = juce::jmax (8000.0, proc.getSampleRate());
+        const float hz = proc.engine.liveHz.load(); const bool live = proc.voices.load() > 0 && hz > 10.0f;
+        const int len = live ? juce::jlimit (256, N - 600, (int) (3.0 * sr / hz)) : 1024;
+        const int oldest = head - N + 16; int start = head - len - 8;
+        const auto at = [&] (int i) { return proc.scopeBuf[(size_t) (i & (N - 1))].load (std::memory_order_relaxed); };
+        if (live) for (int i = head - len - 8; i > oldest; --i) if (at (i - 1) <= 0.0f && at (i) > 0.0f) { start = i; break; } // latest rising zero crossing that fits
+        float pk = 0.02f; for (int i = 0; i < len; i += 4) pk = juce::jmax (pk, std::fabs (at (start + i)));
+        juce::Path p; const int pts = juce::jmax (8, (int) r.getWidth());
+        for (int x = 0; x < pts; ++x)
+        {
+            const float v = at (start + x * len / pts) / pk;
+            const float px = r.getX() + r.getWidth() * (float) x / (float) (pts - 1), py = r.getCentreY() - v * r.getHeight() * 0.42f;
+            if (x == 0) p.startNewSubPath (px, py); else p.lineTo (px, py);
+        }
+        g.setColour (col::band[1].withAlpha (0.25f)); g.strokePath (p, juce::PathStrokeType (5.0f, juce::PathStrokeType::curved));
+        g.setColour (col::band[1]); g.strokePath (p, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved));
+    }
     static void strokeFrame (juce::Graphics& g, const es::Wavetable& t, float fpos, juce::Rectangle<float> r, juce::Colour c, float w)
     {
         const int f0 = juce::jlimit (0, t.frames - 1, (int) fpos), f1 = juce::jmin (t.frames - 1, f0 + 1); const float m = fpos - (float) f0;
         juce::Path p; const int pts = 220;
         for (int i = 0; i <= pts; ++i)
         {
-            const int s = (i * es::kN / pts) % es::kN;
-            const float v = t.raw[(size_t) f0 * es::kN + (size_t) s] * (1 - m) + t.raw[(size_t) f1 * es::kN + (size_t) s] * m;
+            const int sIdx = (i * es::kN / pts) % es::kN;
+            const float v = t.raw[(size_t) f0 * es::kN + (size_t) sIdx] * (1 - m) + t.raw[(size_t) f1 * es::kN + (size_t) sIdx] * m;
             const float x = r.getX() + r.getWidth() * (float) i / (float) pts, y = r.getCentreY() - v * r.getHeight() * 0.44f;
             if (i == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
         }
@@ -420,14 +471,18 @@ struct ModRow : juce::Component
     {
         auto r = getLocalBounds();
         src.setBounds (r.removeFromLeft (r.getWidth() * 30 / 100).reduced (1, 0)); dst.setBounds (r.removeFromLeft (r.getWidth() * 50 / 100).reduced (1, 0)); amt.setBounds (r);
-        for (auto* c : { &src, &dst }) { c->box.setBounds (c->getLocalBounds().withSizeKeepingCentre (c->getWidth(), 24)); }
+        for (auto* c : { &src, &dst }) c->box.setBounds (c->getLocalBounds().withSizeKeepingCentre (c->getWidth(), juce::jmin (24, c->getHeight())));
     }
     Choice src, dst; juce::Slider amt; juce::AudioProcessorValueTreeState::SliderAttachment att;
 };
 struct MatrixCard : Card
 {
     MatrixCard (juce::AudioProcessorValueTreeState& s) : Card ("MOD MATRIX", col::band[2]) { for (int i = 1; i <= es::kSlots; ++i) rows.add (new ModRow (s, i)); for (auto* r : rows) addAndMakeVisible (r); }
-    void resized() override { auto r = content(); const int h = r.getHeight() / es::kSlots; for (auto* m : rows) m->setBounds (r.removeFromTop (h)); }
+    void resized() override
+    {
+        auto r = content(); const int h = r.getHeight() / 3, w = r.getWidth() / 2;
+        for (int i = 0; i < rows.size(); ++i) rows[i]->setBounds (r.getX() + (i / 3) * w + 2, r.getY() + (i % 3) * h, w - 8, h);
+    }
     juce::OwnedArray<ModRow> rows;
 };
 // Macro knob with the auto-mapped name beneath.
@@ -441,7 +496,7 @@ public:
         : AudioProcessorEditor (p), proc (p), view (p), keys (p.keyState, juce::MidiKeyboardComponent::horizontalKeyboard),
           matrix (p.apvts),
           xSound ("SOUND", col::accent), xTone ("TONE", col::band[1]), xEnv ("ENVELOPE", col::band[5]), xMac ("MACROS", col::band[3]), xOut ("OUTPUT", col::band[7]),
-          oscA ("OSC A", col::accent), oscB ("OSC B", col::band[3]), uni ("UNISON / SUB", col::band[2]),
+          oscA ("OSC A", col::accent), oscB ("OSC B", col::band[3]), uni ("UNISON", col::band[2]), sub ("SUB LAYER", col::band[6]), pfx ("PITCH FX", col::band[5]), mpeCard ("MPE", col::band[3]),
           filt ("FILTER", col::band[1]), envA ("AMP ENV", col::band[5]), envF ("ENV 2", col::band[4]), lfo ("LFO", col::band[6]),
           mac ("MACROS", col::band[3]), fx ("EFFECTS", col::band[7]), voice ("VOICE", col::band[0]), outX ("OUTPUT", col::accent), smart ("SMART TOOLS", col::band[5])
     {
@@ -452,23 +507,26 @@ public:
         xTone.add<Choice> (s, "fType", "Filter"); xTone.add<Knob> (s, "cutoff", "Brightness", blue); xTone.add<Knob> (s, "res", "Resonance", blue);
         xEnv.add<Knob> (s, "aA", "Attack", amber); xEnv.add<Knob> (s, "aR", "Release", amber);
         addMacros (xMac, s);
-        xOut.add<Knob> (s, "rev", "Reverb", green); xOut.add<Knob> (s, "width", "Width", green); xOut.add<Knob> (s, "vol", "Volume", col::text); xOut.add<Toggle> (s, "autoLvl", "Auto Level", teal);
+        xOut.add<Knob> (s, "rev", "Reverb", green); xOut.add<Knob> (s, "width", "Width", green); xOut.add<Knob> (s, "vol", "Volume", col::text); xOut.add<Toggle> (s, "autoLvl", "Auto Lvl", teal);
         // ---- Expert ----
         oscA.add<Choice> (s, "aWt", "Wavetable"); oscA.add<Choice> (s, "aSrc", "Source"); oscA.add<Knob> (s, "aPos", "Position", teal); oscA.add<Knob> (s, "aLvl", "Level", teal);
         oscA.add<Knob> (s, "aTune", "Tune", teal); oscA.add<Knob> (s, "aFine", "Fine", teal);
         oscB.add<Toggle> (s, "bOn", "On", pink); oscB.add<Choice> (s, "bWt", "Wavetable"); oscB.add<Knob> (s, "bPos", "Position", pink); oscB.add<Knob> (s, "bLvl", "Level", pink);
         oscB.add<Knob> (s, "bTune", "Tune", pink); oscB.add<Knob> (s, "bFine", "Fine", pink);
-        uni.add<Knob> (s, "uni", "Voices", violet); uni.add<Knob> (s, "uniDet", "Detune", violet); uni.add<Knob> (s, "uniSpr", "Spread", violet); uni.add<Knob> (s, "sub", "Sub", violet); uni.add<Knob> (s, "noise", "Noise", violet);
+        uni.add<Knob> (s, "uni", "Voices", violet); uni.add<Knob> (s, "uniDet", "Detune", violet); uni.add<Knob> (s, "uniSpr", "Spread", violet);
+        sub.add<Knob> (s, "sub", "Level", col::band[6]); sub.add<Choice> (s, "subWave", "Wave"); sub.add<Choice> (s, "subOct", "Octave"); sub.add<Knob> (s, "noise", "Noise", col::band[6]);
+        pfx.add<Knob> (s, "pEnv", "Env Amt", amber); pfx.add<Knob> (s, "pEnvT", "Env Time", amber); pfx.add<Knob> (s, "vibD", "Vib Depth", amber); pfx.add<Knob> (s, "vibR", "Vib Rate", amber); pfx.add<Knob> (s, "vibF", "Vib Fade", amber);
+        mpeCard.add<Toggle> (s, "mpe", "MPE On", pink); mpeCard.add<Knob> (s, "mpeBend", "Range", pink); mpeCard.add<Knob> (s, "mpeP", "Pressure", pink); mpeCard.add<Knob> (s, "mpeS", "Slide", pink);
         filt.add<Choice> (s, "fType", "Type"); filt.add<Knob> (s, "cutoff", "Cutoff", blue); filt.add<Knob> (s, "res", "Resonance", blue); filt.add<Knob> (s, "fDrive", "Drive", blue);
         filt.add<Knob> (s, "fEnv", "Env Amt", blue); filt.add<Knob> (s, "keytrk", "Key Trk", blue);
         for (auto [c, a, d, su, r] : { std::tuple<Card*, const char*, const char*, const char*, const char*> { &envA, "aA", "aD", "aS", "aR" }, { &envF, "eA", "eD", "eS", "eR" } })
         { c->add<Knob> (s, a, "A", amber); c->add<Knob> (s, d, "D", amber); c->add<Knob> (s, su, "S", amber); c->add<Knob> (s, r, "R", amber); }
-        lfo.add<Knob> (s, "l1Rate", "LFO1 Rate", red); lfo.add<Choice> (s, "l1Shape", "LFO1 Shape"); lfo.add<Knob> (s, "l2Rate", "LFO2 Rate", red); lfo.add<Choice> (s, "l2Shape", "LFO2 Shape");
+        lfo.add<Knob> (s, "l1Rate", "1 Rate", red); lfo.add<Choice> (s, "l1Shape", "1 Shape"); lfo.add<Choice> (s, "l1Sync", "1 Sync"); lfo.add<Knob> (s, "l2Rate", "2 Rate", red); lfo.add<Choice> (s, "l2Shape", "2 Shape"); lfo.add<Choice> (s, "l2Sync", "2 Sync");
         addMacros (mac, s);
-        fx.add<Knob> (s, "mDrive", "Drive", green); fx.add<Knob> (s, "chorus", "Chorus", green); fx.add<Knob> (s, "dly", "Delay", green); fx.add<Knob> (s, "dlyT", "Time", green);
+        fx.add<Knob> (s, "mDrive", "Drive", green); fx.add<Knob> (s, "chorus", "Chorus", green); fx.add<Knob> (s, "dly", "Delay", green); fx.add<Knob> (s, "dlyT", "Time", green); fx.add<Choice> (s, "dlySync", "Sync");
         fx.add<Knob> (s, "dlyFb", "Feedback", green); fx.add<Knob> (s, "rev", "Reverb", green); fx.add<Knob> (s, "revSz", "Size", green);
-        voice.add<Knob> (s, "poly", "Polyphony", teal); voice.add<Toggle> (s, "mono", "Mono", teal); voice.add<Knob> (s, "glide", "Glide", teal); voice.add<Knob> (s, "bend", "Bend", teal); voice.add<Choice> (s, "quality", "Quality");
-        outX.add<Knob> (s, "width", "Width", green); outX.add<Knob> (s, "bassMono", "Bass Mono", green); outX.add<Knob> (s, "vol", "Volume", col::text); outX.add<Toggle> (s, "autoLvl", "Auto Level", teal);
+        voice.add<Knob> (s, "poly", "Polyphony", teal); voice.add<Toggle> (s, "mono", "Mono", teal); voice.add<Knob> (s, "glide", "Glide", teal); voice.add<Choice> (s, "glideMode", "Glide Mode"); voice.add<Knob> (s, "bend", "Bend", teal);
+        outX.add<Knob> (s, "width", "Width", green); outX.add<Knob> (s, "bassMono", "Bass Mono", green); outX.add<Knob> (s, "vol", "Volume", col::text); outX.add<Toggle> (s, "autoLvl", "Auto Lvl", teal); outX.add<Choice> (s, "quality", "Quality");
         // smart tools (hand laid out)
         styleBox.addItemList ({ "Any style", "Bass", "Lead", "Pad", "Pluck", "Keys" }, 1); styleBox.setSelectedId (1, juce::dontSendNotification);
         diceAmt.setSliderStyle (juce::Slider::LinearHorizontal); diceAmt.setRange (0.05, 1.0, 0.01); diceAmt.setValue (1.0); diceAmt.setTextBoxStyle (juce::Slider::TextBoxRight, false, 40, 18);
@@ -506,16 +564,16 @@ public:
         matchBtn.setTooltip ("Match Sound: pick a recording (e.g. a note bounced from Serum or Diva) and EEzy Synth builds a matching editable patch.");
         diceBtn.setTooltip ("Smart Randomize with the style chosen in Expert > Smart Tools");
         for (auto* c : std::initializer_list<juce::Component*> { &presetBox, &prevButton, &nextButton, &easyButton, &expertButton, &importBtn, &matchBtn, &diceBtn, &view, &meters, &keys,
-                                                                  &xSound, &xTone, &xEnv, &xMac, &xOut, &oscA, &oscB, &uni, &filt, &envA, &envF, &lfo, &mac, &matrix, &fx, &voice, &outX, &smart })
+                                                                  &xSound, &xTone, &xEnv, &xMac, &xOut, &oscA, &oscB, &uni, &sub, &pfx, &mpeCard, &filt, &envA, &envF, &lfo, &mac, &matrix, &fx, &voice, &outX, &smart })
             content.addAndMakeVisible (c);
-        keys.setAvailableRange (24, 108); keys.setOctaveForMiddleC (4); keys.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, col::accent.withAlpha (0.6f));
+        keys.setAvailableRange (24, 108); keys.setScrollButtonsVisible (false); keys.setOctaveForMiddleC (4); keys.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, col::accent.withAlpha (0.6f));
         keys.setColour (juce::MidiKeyboardComponent::whiteNoteColourId, juce::Colour (0xffe6e9ef)); keys.setColour (juce::MidiKeyboardComponent::blackNoteColourId, juce::Colour (0xff10131a));
         meters.showGr = false;
         setLookAndFeel (&lnf);
         setResizable (true, true); setResizeLimits (kW * 6 / 10, kH * 6 / 10, kW * 2, kH * 2); getConstrainer()->setFixedAspectRatio ((double) kW / kH);
-        setSize (kW, kH); setEasy (proc.easyMode.load()); startTimerHz (30);
+        setSize (kW, kH); setEasy (proc.easyMode.load()); proc.scopeOn = true; startTimerHz (30);
     }
-    ~SynthEditor() override { stopTimer(); setLookAndFeel (nullptr); }
+    ~SynthEditor() override { proc.scopeOn = false; stopTimer(); setLookAndFeel (nullptr); }
 
     void paint (juce::Graphics& g) override
     {
@@ -538,7 +596,8 @@ public:
         auto pa = juce::Rectangle<int> (330, 5, 330, 30);
         prevButton.setBounds (pa.removeFromLeft (30)); nextButton.setBounds (pa.removeFromRight (30)); presetBox.setBounds (pa.reduced (6, 0));
         r.removeFromTop (6);
-        keys.setBounds (r.removeFromBottom (easy ? 64 : 0)); if (easy) r.removeFromBottom (8);
+        { auto kb = r.removeFromBottom (easy ? 64 : 0); keys.setBounds (kb); keys.setKeyWidth (juce::jmax (4.0f, (float) kb.getWidth() / 50.0f)); } // C1..C8 = 50 white keys: always edge to edge
+        if (easy) r.removeFromBottom (8);
         const int vizH = easy ? 200 : 150;
         auto viz = r.removeFromTop (vizH); r.removeFromTop (8);
         meters.setBounds (viz.removeFromRight (150)); viz.removeFromRight (8); view.setBounds (viz);
@@ -547,7 +606,7 @@ public:
         {
             const int h = (r.getHeight() - 3 * 8) / 4;
             auto r1 = r.removeFromTop (h); r.removeFromTop (8); auto r2 = r.removeFromTop (h); r.removeFromTop (8); auto r3 = r.removeFromTop (h); r.removeFromTop (8);
-            row (r1, { &oscA, &oscB, &uni }); row (r2, { &filt, &envA, &envF, &lfo }); row (r3, { &mac, &matrix, &fx }); row (r, { &voice, &outX, &smart });
+            row (r1, { &oscA, &oscB, &uni, &sub }); row (r2, { &filt, &envA, &envF, &lfo }); row (r3, { &mac, &matrix, &fx }); row (r, { &voice, &pfx, &mpeCard, &outX, &smart });
             auto s = smart.content(); const int rh = s.getHeight() / 4;
             auto l1 = s.removeFromTop (rh); styleBox.setBounds (l1.removeFromLeft (l1.getWidth() / 2).reduced (2)); diceBtn2.setBounds (l1.reduced (2));
             auto l2 = s.removeFromTop (rh); diceLabel.setBounds (l2.removeFromLeft (46)); diceAmt.setBounds (l2.removeFromLeft (l2.getWidth() * 55 / 100)); autoMapBtn.setBounds (l2.reduced (2));
@@ -555,17 +614,18 @@ public:
             auto l4 = s.removeFromTop (rh); morphLabel.setBounds (l4.removeFromLeft (80)); morph.setBounds (l4);
         }
     }
+    juce::Component& contentForQa() { return content; }
     bool isInterestedInFileDrag (const juce::StringArray&) override { return true; }
     void filesDropped (const juce::StringArray& files, int, int) override { if (files.size()) doImport (juce::File (files[0]), false); }
 
 private:
-    static constexpr int kW = 1300, kH = 840;
+    static constexpr int kW = 1400, kH = 880;
     bool easy = true;
     void row (juce::Rectangle<int> area, std::initializer_list<ui::Card*> cards)
     {
         const auto weight = [] (ui::Card* c)
         {
-            if (auto* m = dynamic_cast<syui::MatrixCard*> (c)) { (void) m; return 8.5f; }
+            if (auto* m = dynamic_cast<syui::MatrixCard*> (c)) { (void) m; return 9.5f; }
             if (c->title == "SMART TOOLS") return 5.0f;
             float w = 0.5f; for (auto* it : c->items) w += dynamic_cast<ui::Choice*> (it) ? 1.6f : 1.0f; return w;
         };
@@ -583,7 +643,7 @@ private:
     {
         easy = e; proc.easyMode = e; easyButton.setToggleState (e, juce::dontSendNotification); expertButton.setToggleState (! e, juce::dontSendNotification);
         for (auto* c : { &xSound, &xTone, &xEnv, &xMac, &xOut }) c->setVisible (e);
-        for (auto* c : { &oscA, &oscB, &uni, &filt, &envA, &envF, &lfo, &mac, &fx, &voice, &outX, &smart }) c->setVisible (! e);
+        for (auto* c : { &oscA, &oscB, &uni, &sub, &pfx, &mpeCard, &filt, &envA, &envF, &lfo, &mac, &fx, &voice, &outX, &smart }) c->setVisible (! e);
         matrix.setVisible (! e); keys.setVisible (e); resized(); repaint();
     }
     void chooseFile (bool match)
@@ -611,8 +671,8 @@ private:
     SynthProcessor& proc; ui::LookAndFeel lnf; juce::Component content; juce::ComboBox presetBox;
     juce::TextButton prevButton { "<" }, nextButton { ">" }, easyButton { "Easy" }, expertButton { "Expert" }, importBtn { "Import..." }, matchBtn { "Match Sound..." }, diceBtn { "Dice" };
     syui::WaveView view; ui::IOMeters meters; juce::MidiKeyboardComponent keys; syui::MatrixCard matrix;
-    ui::Card xSound, xTone, xEnv, xMac, xOut, oscA, oscB, uni, filt, envA, envF, lfo, mac, fx, voice, outX, smart;
-    juce::ComboBox styleBox; juce::TextButton diceBtn2 { "Smart Randomize" }, autoMapBtn { "Auto-map Macros" }, snapA { "Store A" }, snapB { "Store B" };
+    ui::Card xSound, xTone, xEnv, xMac, xOut, oscA, oscB, uni, sub, pfx, mpeCard, filt, envA, envF, lfo, mac, fx, voice, outX, smart;
+    juce::ComboBox styleBox; juce::TextButton diceBtn2 { "Smart Randomize" }, autoMapBtn { "Map Macros" }, snapA { "Store A" }, snapB { "Store B" };
     juce::Slider diceAmt, morph; juce::Label morphLabel, diceLabel; std::unique_ptr<juce::FileChooser> chooser;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthEditor)
 };

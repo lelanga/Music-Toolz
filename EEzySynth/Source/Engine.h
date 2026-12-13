@@ -12,13 +12,20 @@ namespace es
 constexpr int kMaxVoices = 16, kMaxUni = 7, kSlots = 6, kMacros = 4, kMacroTargets = 3;
 
 enum Dst { dNone, dCutoff, dRes, dPosA, dPosB, dPitch, dLevel, dPan, dDetune, dDrive, dChorus, dDelay, dReverb, kNumDst };
-enum Src { sNone, sLfo1, sLfo2, sEnvF, sEnvA, sVel, sWheel, sKey, sRand, sMac1, sMac2, sMac3, sMac4, kNumSrc };
+enum Src { sNone, sLfo1, sLfo2, sEnvF, sEnvA, sVel, sWheel, sKey, sRand, sMac1, sMac2, sMac3, sMac4, sPress, sSlide, kNumSrc };
 inline const char* const kDstNames[kNumDst] = { "None", "Cutoff", "Resonance", "Osc A Position", "Osc B Position", "Pitch", "Level", "Pan", "Unison Detune",
                                                  "Filter Drive", "Chorus Mix", "Delay Mix", "Reverb Mix" };
 inline const char* const kSrcNames[kNumSrc] = { "None", "LFO 1", "LFO 2", "Filter Env", "Amp Env", "Velocity", "Mod Wheel", "Key Track", "Random",
-                                                 "Macro 1", "Macro 2", "Macro 3", "Macro 4" };
+                                                 "Macro 1", "Macro 2", "Macro 3", "Macro 4", "Pressure (MPE)", "Slide (MPE)" };
 inline const char* const kFilterNames[6] = { "LP 12", "LP 24", "HP 12", "Band", "Notch", "Ladder" };
 inline const char* const kLfoShapes[5] = { "Sine", "Triangle", "Saw", "Square", "Sample&Hold" };
+inline const char* const kSubWaves[4] = { "Sine", "Triangle", "Square", "Saw" };
+inline const char* const kSubOcts[2] = { "-1 oct", "-2 oct" };
+inline const char* const kGlideModes[2] = { "Always", "Legato" };
+// Tempo sync divisions: index 0 = free; length in quarter-note beats.
+constexpr int kNumSync = 16;
+inline const char* const kSyncNames[kNumSync] = { "Free", "4 bars", "2 bars", "1/1", "1/2", "1/2.", "1/4", "1/4.", "1/4T", "1/8", "1/8.", "1/8T", "1/16", "1/16.", "1/16T", "1/32" };
+inline constexpr double kSyncBeats[kNumSync] = { 0, 16, 8, 4, 2, 3, 1, 1.5, 2.0 / 3.0, 0.5, 0.75, 1.0 / 3.0, 0.25, 0.375, 1.0 / 6.0, 0.125 };
 
 inline float fastTanh (float x) noexcept { x = std::max (-3.0f, std::min (3.0f, x)); return x * (27.0f + x * x) / (27.0f + 9.0f * x * x); }
 
@@ -28,12 +35,12 @@ struct Params
     float aPos = 0, aLevel = 0.8f, aTune = 0, aFine = 0;
     float bPos = 0, bLevel = 0, bTune = 0, bFine = 0;
     int uni = 1; float uniDetune = 18, uniSpread = 0.6f;
-    float sub = 0, noise = 0;
+    float sub = 0, noise = 0; int subWave = 0, subOct = 0;
     int fType = 1; float cutoff = 9000, res = 0.15f, drive = 0, fEnv = 0, keytrack = 0;
     float aA = 0.004f, aD = 0.3f, aS = 0.8f, aR = 0.25f, eA = 0.01f, eD = 0.4f, eS = 0.0f, eR = 0.3f;
-    float lfoRate[2] { 2.0f, 0.5f }; int lfoShape[2] { 0, 1 };
+    float lfoRate[2] { 2.0f, 0.5f }; int lfoShape[2] { 0, 1 }, lfoSync[2] { 0, 0 };
     int mSrc[kSlots] {}, mDst[kSlots] {}; float mAmt[kSlots] {};
-    int poly = 8, mono = 0; float glide = 0, bend = 2;
+    int poly = 8, mono = 0, glideMode = 0, mpe = 0, dlySync = 0; float glide = 0, bend = 2, pEnv = 0, pEnvT = 0.15f, vibD = 0, vibR = 5.0f, vibF = 0.3f, mpeBend = 48, mpeP = 0.4f, mpeS = 0.5f;
     float drvMaster = 0, chorus = 0, delayMix = 0, delayTime = 320, delayFb = 0.35f, revMix = 0, revSize = 0.5f;
     float width = 100, bassMono = 0, volDb = -6; int autoLevel = 1, quality = 1;
 };
@@ -126,7 +133,7 @@ struct Filter
 struct Voice
 {
     bool active = false, gate = false, held = false, stolen = false, sampleDone = false;
-    int note = 60; float vel = 1.0f, rnd = 0.0f; uint32_t age = 0;
+    int note = 60, chan = 1; float vel = 1.0f, rnd = 0.0f, bend = 0.0f, press = 0.0f, slide = 0.0f, pe = 0.0f, vibPh = 0.0f, vibAge = 0.0f; uint32_t age = 0;
     float curNote = 60.0f; // glided note number
     uint32_t phA[kMaxUni] {}, phB[kMaxUni] {}, phSub = 0; uint32_t noise = 22222u;
     Env ampEnv, fEnv; Filter filt;
@@ -142,6 +149,8 @@ public:
     float macro[kMacros] {}; MacroMap mmap[kMacros];
     // meters (read by the editor / processor)
     std::atomic<float> preL { 0 }, preR { 0 }, outL { 0 }, outR { 0 }, autoGainDb { 0 };
+    std::atomic<float> livePosA { 0 }, livePosB { 0 }, liveHz { 0 }; // newest voice (moving waveform display)
+    double bpm = 120.0, ppq = 0.0; bool havePpq = false;
 
     void prepare (double sampleRate, int)
     {
@@ -164,6 +173,7 @@ public:
                 hb[n + 7] = (float) (0.5 * s * w * 2.0);
             }
         }
+        for (auto& c : chSlide) c = 0.5f;
         sideLp = 0; gainSm = dbToLin (p.volDb); levelPow = 0.0f; levelGain = 1.0f;
         clearFx();
     }
@@ -171,39 +181,58 @@ public:
     void setBank (const SampleBank* s) noexcept { bank = s; }
     int activeVoices() const noexcept { int n = 0; for (auto& v : voices) n += v.active; return n; }
 
-    void noteOn (int note, float vel)
+    void noteOn (int note, float vel, int chan = 1)
     {
-        if (p.mono) { monoNoteOn (note, vel); return; }
+        if (p.mono && ! p.mpe) { monoNoteOn (note, vel); return; }
         const int limit = std::max (1, std::min (p.poly, kMaxVoices));
-        Voice* v = nullptr; int act = 0;
-        for (int i = 0; i < kMaxVoices; ++i) act += voices[i].active;
+        Voice* v = nullptr;
         for (int i = 0; i < limit && ! v; ++i) if (! voices[i].active) v = &voices[i];
+        bool anyHeld = false; for (auto& o : voices) anyHeld |= (o.active && o.gate);
         if (! v) v = stealVoice (limit);
-        (void) act;
-        start (*v, note, vel, true);
+        const bool glide = p.glide >= 1.0f && lastNote >= 0 && (p.glideMode == 0 || anyHeld);
+        start (*v, note, vel, glide ? (float) lastNote : (float) note);
+        v->chan = chan; v->bend = p.mpe ? chBend[chan & 15] : 0.0f; v->press = p.mpe ? chPress[chan & 15] : 0.0f; v->slide = p.mpe ? chSlide[chan & 15] : 0.5f;
+        lastNote = note;
     }
-    void noteOff (int note)
+    void noteOff (int note, int chan = 1)
     {
         for (auto& v : voices)
-            if (v.active && v.gate && v.note == note) { if (sustain) v.held = true; else release (v); }
-        if (p.mono) monoNoteOff (note);
+            if (v.active && v.gate && v.note == note && (! p.mpe || v.chan == chan)) { if (sustain) v.held = true; else release (v); }
+        if (p.mono && ! p.mpe) monoNoteOff (note);
     }
     void allNotesOff() { for (auto& v : voices) if (v.active) release (v); nHeld = 0; }
     void panic() { for (auto& v : voices) v.active = false; nHeld = 0; clearFx(); }
     void setSustain (bool on) { sustain = on; if (! on) for (auto& v : voices) if (v.active && v.held) { v.held = false; release (v); } }
-    void setPitchBend (float b) noexcept { bendVal = b; }
+    // MPE: member channels (2-16) carry per-note bend / pressure / slide; channel 1 (master) and non-MPE use the global values.
+    void setPitchBend (int chan, float b) noexcept
+    {
+        chBend[chan & 15] = b;
+        if (! p.mpe || chan == 1) { bendVal = b; return; }
+        for (auto& v : voices) if (v.active && v.chan == chan) v.bend = b;
+    }
+    void setPressure (int chan, float x) noexcept
+    {
+        chPress[chan & 15] = x;
+        for (auto& v : voices) if (v.active && (! p.mpe || v.chan == chan)) v.press = x;
+    }
+    void setSlide (int chan, float x) noexcept
+    {
+        chSlide[chan & 15] = x;
+        for (auto& v : voices) if (v.active && (! p.mpe || v.chan == chan)) v.slide = x;
+    }
     void setModWheel (float m) noexcept { wheel = m; }
 
     // Renders n samples (stereo, overwrites). Parameters in `p` / `macro` are read at control rate.
     void render (float* L, float* R, int n)
     {
         std::memset (L, 0, sizeof (float) * (size_t) n); std::memset (R, 0, sizeof (float) * (size_t) n);
-        updateEnvs();
+        updateEnvs(); liveAge = 0;
         const int ctl = p.quality == 0 ? 2 * kCtl : kCtl;
         for (int pos = 0; pos < n; pos += ctl)
         {
             const int m = std::min (ctl, n - pos);
             tickGlobals (m);
+            ppq += (double) m * bpm / 60.0 / sr;
             for (auto& v : voices) if (v.active) renderVoice (v, m, L + pos, R + pos);
         }
         float pl = 0, pr = 0;
@@ -217,12 +246,12 @@ private:
     static void bump (std::atomic<float>& a, float v) noexcept { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); }
 
     // ---- voice life cycle ----
-    void start (Voice& v, int note, float vel, bool newNote)
+    void start (Voice& v, int note, float vel, float startNote)
     {
         const bool wasActive = v.active;
         v.active = true; v.gate = true; v.held = false; v.note = note; v.vel = vel; v.age = ++ageCounter; v.sampleDone = false;
         v.rnd = (float) (nextRand() * 2.0 - 1.0);
-        if (newNote) v.curNote = (float) note;
+        v.curNote = startNote; v.pe = p.pEnv; v.vibAge = 0.0f; v.vibPh = 0.0f;
         if (! wasActive)
         {
             for (int u = 0; u < kMaxUni; ++u) { v.phA[u] = (uint32_t) (nextRand() * 4294967295.0); v.phB[u] = (uint32_t) (nextRand() * 4294967295.0); }
@@ -252,9 +281,10 @@ private:
         auto& v = voices[0];
         const bool legato = v.active && v.gate;
         v.note = note; v.vel = vel;
-        if (legato) { v.age = ++ageCounter; return; } // glide to new pitch, envelopes continue
-        start (v, note, vel, p.glide < 1.0f || ! v.active);
-        if (p.glide >= 1.0f && v.curNote < 1.0f) v.curNote = (float) note;
+        if (legato) { v.age = ++ageCounter; lastNote = note; return; } // glide to new pitch, envelopes continue
+        const bool glide = p.glide >= 1.0f && lastNote >= 0;
+        start (v, note, vel, glide ? (v.active ? v.curNote : (float) lastNote) : (float) note);
+        lastNote = note;
     }
     void monoNoteOff (int note)
     {
@@ -278,8 +308,17 @@ private:
     {
         for (int i = 0; i < 2; ++i)
         {
-            lfoPh[i] += (double) p.lfoRate[i] * n / sr;
-            if (lfoPh[i] >= 1.0) { lfoPh[i] -= std::floor (lfoPh[i]); shVal[i] = (float) (nextRand() * 2.0 - 1.0); }
+            if (p.lfoSync[i] > 0)
+            {
+                const double beats = kSyncBeats[std::min (kNumSync - 1, std::max (1, p.lfoSync[i]))];
+                if (havePpq) { const double ph = std::fmod (ppq / beats, 1.0); if (ph < lfoPh[i]) shVal[i] = (float) (nextRand() * 2.0 - 1.0); lfoPh[i] = ph; }
+                else { lfoPh[i] += bpm / 60.0 / beats * n / sr; if (lfoPh[i] >= 1.0) { lfoPh[i] -= std::floor (lfoPh[i]); shVal[i] = (float) (nextRand() * 2.0 - 1.0); } }
+            }
+            else
+            {
+                lfoPh[i] += (double) p.lfoRate[i] * n / sr;
+                if (lfoPh[i] >= 1.0) { lfoPh[i] -= std::floor (lfoPh[i]); shVal[i] = (float) (nextRand() * 2.0 - 1.0); }
+            }
             const float ph = (float) lfoPh[i];
             switch (p.lfoShape[i])
             {
@@ -318,7 +357,7 @@ private:
             {
                 case sLfo1: return lfoV[0]; case sLfo2: return lfoV[1]; case sEnvF: return envF; case sEnvA: return envA; case sVel: return v.vel;
                 case sWheel: return wheel; case sKey: return ((float) v.note - 60.0f) / 60.0f; case sRand: return v.rnd;
-                case sMac1: return macro[0]; case sMac2: return macro[1]; case sMac3: return macro[2]; case sMac4: return macro[3]; default: return 0.0f;
+                case sMac1: return macro[0]; case sMac2: return macro[1]; case sMac3: return macro[2]; case sMac4: return macro[3]; case sPress: return v.press; case sSlide: return v.slide; default: return 0.0f;
             }
         };
         for (int s = 0; s < kSlots; ++s)
@@ -327,14 +366,25 @@ private:
             for (int t = 0; t < kMacroTargets; ++t)
             { const int d = mmap[m].dst[t]; if (d != dNone && d < dChorus) mod[d] += macro[m] * mmap[m].amt[t]; }
 
+        if (p.mpe) { mod[dCutoff] += v.press * p.mpeP; mod[dPosA] += (v.slide - 0.5f) * p.mpeS; }
         // glide
         const float target = (float) v.note;
-        if (p.glide >= 1.0f) { const float c = 1.0f - std::exp (-(float) n / (p.glide * 0.001f * (float) sr)); v.curNote += (target - v.curNote) * c; }
+        if (p.glide >= 1.0f) { const float c = 1.0f - std::exp (-(float) n / (p.glide * 0.001f * 0.33f * (float) sr)); v.curNote += (target - v.curNote) * c; }
         else v.curNote = target;
-        const float semis = v.curNote - 69.0f + bendVal * p.bend + mod[dPitch] * 12.0f;
+        // pitch FX: pitch envelope (exponential), vibrato with fade-in
+        v.pe *= std::exp (-(float) n / (std::max (p.pEnvT, 0.005f) * (float) sr));
+        float vib = 0.0f;
+        if (p.vibD > 0.01f)
+        {
+            v.vibAge += (float) n / (float) sr; v.vibPh += p.vibR * (float) n / (float) sr; v.vibPh -= std::floor (v.vibPh);
+            vib = p.vibD * 0.01f * std::sin (2.0f * (float) kPi * v.vibPh) * (p.vibF > 0.001f ? std::min (1.0f, v.vibAge / p.vibF) : 1.0f);
+        }
+        const float bendSemis = p.mpe ? bendVal * p.bend + v.bend * p.mpeBend : bendVal * p.bend;
+        const float semis = v.curNote - 69.0f + bendSemis + mod[dPitch] * 12.0f + v.pe + vib;
         const double baseHz = 440.0 * std::exp2 ((double) semis / 12.0);
         const float level = std::max (0.0f, 1.0f + mod[dLevel]), pan = std::max (-1.0f, std::min (1.0f, mod[dPan]));
         const float posA = std::max (0.0f, std::min (1.0f, p.aPos + mod[dPosA])), posB = std::max (0.0f, std::min (1.0f, p.bPos + mod[dPosB]));
+        if ((float) v.age >= liveAge) { liveAge = (float) v.age; livePosA.store (posA, std::memory_order_relaxed); livePosB.store (posB, std::memory_order_relaxed); liveHz.store ((float) baseHz, std::memory_order_relaxed); }
         const float detune = std::max (0.0f, p.uniDetune * (1.0f + mod[dDetune] * 2.0f));
         const float vgain = (0.2f + 0.8f * v.vel) * level;
 
@@ -378,7 +428,7 @@ private:
             b0 = wtB->table (f0, lvl); b1 = wtB->table (f1, lvl); bitsB = bitsFor (wtB->size[(size_t) lvl]);
         }
         const float lA = p.aLevel * 0.7f, lB = p.bLevel * 0.7f;
-        const uint32_t subInc = (uint32_t) (baseHz * 0.5 / sr * 4294967296.0);
+        const double subRatio = p.subOct == 1 ? 0.25 : 0.5; const uint32_t subInc = (uint32_t) (baseHz * subRatio / sr * 4294967296.0); const float subDt = (float) (baseHz * subRatio / sr);
         const float subL = p.sub * 0.5f, noiseL = p.noise * 0.35f;
         // sample playback set-up
         double sstep = 0; const Region* rg = v.reg;
@@ -430,7 +480,7 @@ private:
             if (subL > 0.0f)
             {
                 v.phSub += subInc;
-                const float x = (float) (v.phSub >> 8) * (1.0f / 16777216.0f), s = subL * parabolicSine (x);
+                const float x = (float) (v.phSub >> 8) * (1.0f / 16777216.0f), s = subL * subWave (p.subWave, x, subDt);
                 sl += s; sr_ += s;
             }
             if (noiseL > 0.0f)
@@ -446,6 +496,22 @@ private:
         if (v.ampEnv.st == Env::Idle) v.active = false;
         if (sampleMode && v.sampleDone && ! v.gate) v.active = false;
         if (sampleMode && v.sampleDone) { release (v); }
+    }
+    static inline float polyBlep (float t, float dt) noexcept
+    {
+        if (t < dt) { t /= dt; return t + t - t * t - 1.0f; }
+        if (t > 1.0f - dt) { t = (t - 1.0f) / dt; return t * t + t + t + 1.0f; }
+        return 0.0f;
+    }
+    static inline float subWave (int type, float t, float dt) noexcept
+    {
+        switch (type)
+        {
+            case 1: return 4.0f * std::fabs (t - 0.5f) - 1.0f;
+            case 2: { float s = t < 0.5f ? 1.0f : -1.0f; s += polyBlep (t, dt); float t2 = t + 0.5f; if (t2 >= 1.0f) t2 -= 1.0f; s -= polyBlep (t2, dt); return s * 0.7f; }
+            case 3: return (2.0f * t - 1.0f - polyBlep (t, dt)) * 0.7f;
+            default: return parabolicSine (t);
+        }
     }
     static int bitsFor (int size) noexcept { return size >= 2048 ? 11 : size >= 1024 ? 10 : 9; }
     static inline float readMix (const float* t0, const float* t1, int bits, uint32_t ph, float mix) noexcept
@@ -564,7 +630,8 @@ private:
     }
     void delay (float* L, float* R, int n, float mix)
     {
-        const int d = std::max (1, std::min (dlyN - 2, (int) (p.delayTime * 0.001 * sr)));
+        const double ms = p.dlySync > 0 ? kSyncBeats[std::min (kNumSync - 1, std::max (1, p.dlySync))] * 60000.0 / std::max (20.0, bpm) : (double) p.delayTime;
+        const int d = std::max (1, std::min (dlyN - 2, (int) (ms * 0.001 * sr)));
         const float fb = std::min (0.92f, p.delayFb);
         for (int i = 0; i < n; ++i)
         {
@@ -609,7 +676,7 @@ private:
     double sr = 44100.0; Voice voices[kMaxVoices];
     const Wavetable* wtA = nullptr; const Wavetable* wtB = nullptr; const SampleBank* bank = nullptr;
     uint32_t ageCounter = 0; uint64_t rng = 0x9E3779B97F4A7C15ull;
-    float bendVal = 0, wheel = 0; bool sustain = false; int held[32] {}, nHeld = 0;
+    float bendVal = 0, wheel = 0, chBend[16] {}, chPress[16] {}, chSlide[16] {}, liveAge = 0; int lastNote = -1; bool sustain = false; int held[32] {}, nHeld = 0;
     double lfoPh[2] {}; float lfoV[2] {}, shVal[2] {}, gMod[kNumDst] {};
     std::vector<float> dlyL, dlyR, chL, chR; int dlyN = 0, dlyW = 0, chW = 0; double chPh = 0; float dlyLp[2] {};
     Comb rc[2][6]; Ap ra[2][3]; bool revWasOn = false;

@@ -16,7 +16,7 @@ static double run (Engine& e, int notes, double seconds, int block = 256)
 int main()
 {
     int fails = 0;
-    const auto check = [&] (bool ok, const char* what) { std::printf ("%-58s %s\n", what, ok ? "ok" : "FAIL"); fails += ! ok; };
+    const auto check = [&] (bool ok, const std::string& what) { std::printf ("%-58s %s\n", what.c_str(), ok ? "ok" : "FAIL"); fails += ! ok; };
     auto tA = makeBuiltin (0), tB = makeBuiltin (1);
     // 1. alias test: saw table at 4 kHz, spectrum above fundamental harmonics must stay clean
     {
@@ -64,6 +64,34 @@ int main()
         Engine e; e.prepare (48000, 512); e.setTables (tA.get(), tA.get()); e.p.poly = 4;
         for (int n = 0; n < 12; ++n) e.noteOn (40 + n, 1.0f);
         check (e.activeVoices() <= 4, "polyphony limit respected (steals)");
+    }
+    // 6. v1.1 features: pitch envelope, MPE per-note bend, tempo-synced delay, sub waves, glide, vibrato
+    {
+        const auto render = [] (Engine& e, int n, std::vector<float>& L) { std::vector<float> R ((size_t) n); L.assign ((size_t) n, 0.0f); e.render (L.data(), R.data(), n); };
+        const auto freq = [] (const std::vector<float>& x, int from, int to) { int z = 0; for (int i = from + 1; i < to; ++i) if (x[(size_t) i - 1] <= 0 && x[(size_t) i] > 0) ++z; return z * 48000.0 / (to - from); };
+        auto sine = makeBuiltin (0, 4);
+        const auto mk = [&] (Engine& e) { e.prepare (48000, 4096); e.setTables (sine.get(), sine.get()); e.p.aPos = 0; e.p.cutoff = 20000; e.p.fType = 0; e.p.aS = 1; e.p.autoLevel = 0; e.p.volDb = 0; e.p.res = 0; };
+        { Engine e; mk (e); e.p.pEnv = 12; e.p.pEnvT = 0.1f; e.noteOn (57, 1.0f); std::vector<float> x; render (e, 4800, x); const double f1 = freq (x, 0, 2400); render (e, 24000, x); const double f2 = freq (x, 20000, 24000);
+          std::printf ("  pitch env: %.0f Hz -> %.0f Hz\n", f1, f2); check (f1 > f2 * 1.3 && std::fabs (f2 - 220.0) < 6.0, "pitch envelope sweeps down to the note pitch"); }
+        { Engine e; mk (e); e.p.mpe = 1; e.p.mpeBend = 12; e.noteOn (57, 1.0f, 2); e.noteOn (64, 1.0f, 3); e.setPitchBend (2, 1.0f); std::vector<float> x; render (e, 8000, x);
+          // chan 2 note (A3) bent +12 st = 440 Hz; chan 3 note E4 (329.6) untouched. Check via separate engines for clean measurement
+          Engine a; mk (a); a.p.mpe = 1; a.p.mpeBend = 12; a.noteOn (57, 1.0f, 2); a.setPitchBend (2, 1.0f); std::vector<float> xa; render (a, 30000, xa);
+          Engine b; mk (b); b.p.mpe = 1; b.p.mpeBend = 12; b.noteOn (57, 1.0f, 2); b.noteOn (64, 1.0f, 3); b.setPitchBend (3, 1.0f); std::vector<float> xb; render (b, 8000, xb);
+          const double fa = freq (xa, 2000, 30000); std::printf ("  MPE bend: ch2 note bent to %.0f Hz\n", fa); check (std::fabs (fa - 440.0) < 8.0, "MPE: per-note pitch bend on member channel");
+          Engine c; mk (c); c.p.mpe = 1; c.p.mpeBend = 12; c.noteOn (57, 1.0f, 2); c.noteOn (64, 1.0f, 3); c.setPitchBend (3, 1.0f); c.noteOff (64, 3); std::vector<float> xc; render (c, 24000, xc);
+          check (c.activeVoices() >= 1, "MPE: note-off only releases the matching channel's note"); (void) x; (void) xb; }
+        { Engine e; mk (e); e.p.glide = 200; e.p.glideMode = 0; e.noteOn (57, 1.0f); std::vector<float> x; render (e, 4800, x); e.noteOn (69, 1.0f); render (e, 2400, x); const double f1 = freq (x, 0, 1200); render (e, 24000, x); const double f2 = freq (x, 20000, 24000);
+          std::printf ("  glide: %.0f Hz -> %.0f Hz\n", f1, f2); check (f1 < 800.0 && f1 > 200.0 && std::fabs (f2 - 440.0) < 14.0, "glide slides from the previous note to the new one"); }
+        { Engine e; mk (e); e.p.vibD = 100; e.p.vibR = 6; e.p.vibF = 0; e.noteOn (57, 1.0f); std::vector<float> x; render (e, 48000, x); double lo = 1e9, hi = 0; for (int w = 0; w < 40; ++w) { const double f = freq (x, w * 1000, w * 1000 + 1000); lo = std::min (lo, f); hi = std::max (hi, f); }
+          check (hi - lo > 6.0, "vibrato modulates pitch (range " + std::string (std::to_string ((int) (hi - lo))) + " Hz)"); }
+        { Engine e; mk (e); e.p.dlySync = 9 /* 1/8 */; e.bpm = 120; e.p.delayMix = 1.0f; e.p.delayFb = 0; e.p.aA = 0.001f; e.p.aD = 0.01f; e.p.aS = 0; e.p.aR = 0.01f; e.noteOn (60, 1.0f); std::vector<float> x; render (e, 24000, x);
+          int first = -1, echo = -1; const auto burst = [&] (int i) { double s = 0; for (int k = 0; k < 64; ++k) s += std::fabs (x[(size_t) (i + k)]); return s > 0.5; };
+          for (int i = 0; i + 64 < 24000; i += 32) if (burst (i)) { if (first < 0) first = i; else if (i > first + 2000 && echo < 0) echo = i; }
+          std::printf ("  tempo-synced delay: echo at %.1f ms\n", (echo - first) / 48.0); check (echo > 0 && std::fabs ((echo - first) / 48.0 - 250.0) < 12.0, "delay sync 1/8 at 120 BPM = 250 ms"); }
+        { for (int w = 0; w < 4; ++w) { Engine e; mk (e); e.p.sub = 1; e.p.aLevel = 0; e.p.subWave = w; e.p.subOct = w & 1; for (int n = 0; n < 6; ++n) e.noteOn (36 + 12 * n, 1.0f);
+            std::vector<float> x; bool ok = true; for (int b = 0; b < 20; ++b) { render (e, 512, x); for (float v : x) ok &= std::isfinite (v) && std::fabs (v) <= 1.0f; } check (ok, std::string ("sub wave ") + kSubWaves[w] + " finite and bounded"); } }
+        { Engine e; mk (e); e.p.lfoSync[0] = 6 /* 1/4 */; e.bpm = 120; e.havePpq = true; e.ppq = 0.0; std::vector<float> x; render (e, 480, x); const double p0 = e.ppq; render (e, 24000, x);
+          check (std::fabs ((e.ppq - p0) - 0.5 * 120 / 60.0 * 1.0) < 0.05, "engine advances host PPQ for synced LFOs"); }
     }
     // 5. CPU benchmark
     std::printf ("\nCPU per instance (48 kHz, 256-sample blocks, %% of one core, this machine):\n");
