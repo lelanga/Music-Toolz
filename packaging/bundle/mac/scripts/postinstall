@@ -1,0 +1,27 @@
+#!/bin/bash
+# Runs as root after the pkg payload has been staged. Installs the plug-ins for the logged-in user
+# (user-level, never /Library: copies there keep the download quarantine and fail to load),
+# clears quarantine, ad-hoc signs, removes stale system-wide copies and resets the AU cache.
+SRC="/private/tmp/EEzy-Plugins-Bundle"
+U=$(stat -f%Su /dev/console 2>/dev/null)
+if [[ -z "$U" || "$U" == "root" || "$U" == "loginwindow" ]]; then echo "No logged-in user found" >&2; exit 1; fi
+H=$(dscl . -read "/Users/$U" NFSHomeDirectory | awk '{print $2}')
+G=$(id -gn "$U")
+for kind in VST3:vst3 Components:component; do
+    dir="${kind%%:*}"; ext="${kind##*:}"
+    dest="$H/Library/Audio/Plug-Ins/$dir"
+    sudo -u "$U" mkdir -p "$dest"
+    for b in "$SRC/$dir"/*."$ext"; do
+        [[ -e "$b" ]] || continue
+        name=$(basename "$b")
+        rm -rf "$dest/$name" "/Library/Audio/Plug-Ins/$dir/$name"
+        ditto "$b" "$dest/$name"
+        xattr -cr "$dest/$name" 2>/dev/null
+        codesign --force --deep --sign - "$dest/$name"
+        chown -R "$U:$G" "$dest/$name"
+        echo "Installed $dest/$name"
+    done
+done
+rm -rf "$SRC"
+killall -9 AudioComponentRegistrar 2>/dev/null
+exit 0
