@@ -202,6 +202,13 @@ public:
     }
     void allNotesOff() { for (auto& v : voices) if (v.active) release (v); nHeld = 0; }
     void panic() { for (auto& v : voices) v.active = false; nHeld = 0; clearFx(); }
+    // Full state reset (new patch, or self-heal after a non-finite sample): voices, FX, master gain and filters.
+    void reset()
+    {
+        panic(); lastNote = -1; sideLp = 0; levelPow = 0; levelGain = 1.0f; gainSm = dbToLin (p.volDb);
+        for (auto& h : osHist) std::fill (std::begin (h), std::end (h), 0.0f);
+        for (auto& h : osHist2) std::fill (std::begin (h), std::end (h), 0.0f);
+    }
     void setSustain (bool on) { sustain = on; if (! on) for (auto& v : voices) if (v.active && v.held) { v.held = false; release (v); } }
     // MPE: member channels (2-16) carry per-note bend / pressure / slide; channel 1 (master) and non-MPE use the global values.
     void setPitchBend (int chan, float b) noexcept
@@ -235,13 +242,16 @@ public:
             ppq += (double) m * bpm / 60.0 / sr;
             for (auto& v : voices) if (v.active) renderVoice (v, m, L + pos, R + pos);
         }
-        float pl = 0, pr = 0;
-        for (int i = 0; i < n; ++i) { pl = std::max (pl, std::fabs (L[i])); pr = std::max (pr, std::fabs (R[i])); }
+        float pl = 0, pr = 0, sum = 0;
+        for (int i = 0; i < n; ++i) { pl = std::max (pl, std::fabs (L[i])); pr = std::max (pr, std::fabs (R[i])); sum += L[i] + R[i]; }
+        if (! std::isfinite (sum)) { silence (L, R, n); return; }
         bump (preL, pl); bump (preR, pr);
-        master (L, R, n);
+        if (! master (L, R, n)) silence (L, R, n);
     }
 
 private:
+    // A NaN/inf would otherwise circulate forever in the FX buffers and master smoothing (output stuck at DC). Never let it out.
+    void silence (float* L, float* R, int n) { reset(); std::memset (L, 0, sizeof (float) * (size_t) n); std::memset (R, 0, sizeof (float) * (size_t) n); }
     static float dbToLin (float db) noexcept { return std::exp (db * 0.11512925f); }
     static void bump (std::atomic<float>& a, float v) noexcept { if (v > a.load (std::memory_order_relaxed)) a.store (v, std::memory_order_relaxed); }
 
@@ -540,7 +550,7 @@ private:
         for (auto& c : ra) for (auto& k : c) std::fill (k.buf.begin(), k.buf.end(), 0.0f);
         dlyLp[0] = dlyLp[1] = 0;
     }
-    void master (float* L, float* R, int n)
+    bool master (float* L, float* R, int n) // false if a non-finite value appeared (softClip would hide it as DC)
     {
         const float chorusMix = clamp01 (p.chorus + gMod[dChorus]), delayMix = clamp01 (p.delayMix + gMod[dDelay]), revMix = clamp01 (p.revMix + gMod[dReverb]);
         if (p.drvMaster > 0.01f) drive (L, R, n);
@@ -563,17 +573,20 @@ private:
         const float lg = p.autoLevel ? levelGain : 1.0f; autoGainDb.store (20.0f * std::log10 (lg), std::memory_order_relaxed);
         const float tg = dbToLin (p.volDb) * lg, w = p.width * 0.01f;
         const float sideA = p.bassMono > 20.0f ? 1.0f - std::exp (-2.0f * (float) kPi * p.bassMono / (float) sr) : 0.0f;
-        float pl = 0, pr = 0;
+        float pl = 0, pr = 0, chk = 0;
         for (int i = 0; i < n; ++i)
         {
             gainSm += (tg - gainSm) * 0.002f;
             float m = 0.5f * (L[i] + R[i]), s = 0.5f * (L[i] - R[i]) * w;
             if (sideA > 0.0f) { sideLp += sideA * (s - sideLp); s -= sideLp; }
             float l = (m + s) * gainSm, r = (m - s) * gainSm;
+            chk += l + r;
             l = softClip (l); r = softClip (r);
             L[i] = l; R[i] = r; pl = std::max (pl, std::fabs (l)); pr = std::max (pr, std::fabs (r));
         }
+        if (! std::isfinite (chk)) return false;
         bump (outL, pl); bump (outR, pr);
+        return true;
     }
     static float clamp01 (float x) noexcept { return std::max (0.0f, std::min (1.0f, x)); }
     static float softClip (float x) noexcept

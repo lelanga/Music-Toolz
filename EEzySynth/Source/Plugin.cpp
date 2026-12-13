@@ -74,7 +74,9 @@ public:
         juce::ScopedNoDenormals nd; const auto t0 = juce::Time::getHighResolutionTicks();
         const int n = buf.getNumSamples(); buf.clear();
         keyState.processNextMidiBuffer (midi, 0, n, true);
+        if (loading.load (std::memory_order_acquire) > 0) return; // patch is being replaced on the message thread: stay silent, read nothing
         syncEngine();
+        if (resetPending.exchange (false, std::memory_order_acq_rel)) engine.reset(); // new patch: start from clean voice + FX state
         if (auto* ph = getPlayHead())
             if (auto pos = ph->getPosition())
             {
@@ -157,8 +159,22 @@ public:
     void loadPresetValues (const char* values)
     {
         juce::StringArray tok; tok.addTokens (values, " ", "");
-        for (auto& t : tok) { const int e = t.indexOfChar ('='); if (e > 0) setParam (t.substring (0, e), t.substring (e + 1).getFloatValue()); }
+        for (auto& t : tok)
+        {
+            const int e = t.indexOfChar ('='); if (e <= 0) continue;
+            auto id = t.substring (0, e);
+            if (id.length() > 1 && id[0] == 's' && juce::CharacterFunctions::isDigit (id[1])) id = "m" + id.substring (1); // factory presets spell mod slots s1Src..
+            setParam (id, t.substring (e + 1).getFloatValue());
+        }
     }
+    // Replacing a whole patch sets ~150 parameters one by one. While that runs the audio thread stays silent and does not
+    // read half-written state; afterwards it resets voices + FX once, so nothing from the old patch can latch the new one.
+    struct PatchLoad
+    {
+        explicit PatchLoad (SynthProcessor& p) : proc (p) { proc.loading.fetch_add (1, std::memory_order_acq_rel); }
+        ~PatchLoad() { proc.resetPending.store (true, std::memory_order_release); proc.loading.fetch_sub (1, std::memory_order_acq_rel); }
+        SynthProcessor& proc;
+    };
 
     // Smart macro auto-mapping: every macro gets 3 targets chosen from the patch itself, with the sign pointing
     // toward the free headroom (a bright patch's Tone macro darkens, a wet patch's Space macro dries).
@@ -218,6 +234,7 @@ public:
     void applyImport (imp::Result& r)
     {
         if (! r.ok) { lastReport = r.report; return; }
+        PatchLoad load (*this);
         resetToDefaults();
         if (r.wtA) setUserTable (false, r.wtA);
         if (r.wtB) setUserTable (true, r.wtB);
@@ -290,6 +307,7 @@ public:
     void setCurrentProgram (int i) override
     {
         if (! juce::isPositiveAndBelow (i, getNumPrograms())) return;
+        PatchLoad load (*this);
         resetToDefaults(); setUserTable (false, nullptr); setUserTable (true, nullptr); setBank (nullptr);
         loadPresetValues (sy::presets()[(size_t) i].values); autoMapMacros(); currentProgram = i; importedName = {};
     }
@@ -307,6 +325,7 @@ public:
         auto xml = getXmlFromBinary (data, size);
         if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
         auto tree = juce::ValueTree::fromXml (*xml);
+        PatchLoad load (*this);
         currentProgram = (int) tree.getProperty ("program", 0); easyMode = (bool) tree.getProperty ("easy", true); importedName = tree.getProperty ("imported").toString();
         for (int m = 0; m < es::kMacros; ++m) for (int t = 0; t < es::kMacroTargets; ++t)
         { mDst[m][t] = (int) tree.getProperty ("mmd" + juce::String (m * 3 + t), mDst[m][t].load()); mAmt[m][t] = (float) tree.getProperty ("mma" + juce::String (m * 3 + t), mAmt[m][t].load()); }
@@ -354,7 +373,7 @@ public:
     static constexpr int kScope = 4096;
     std::array<std::atomic<float>, kScope> scopeBuf {}; std::atomic<int> scopeHead { 0 }; std::atomic<bool> scopeOn { false };
     es::Engine engine; ui::IOMeters::Source meters;
-    std::atomic<int> currentProgram { 0 }, voices { 0 }; std::atomic<float> cpu { 0 }; std::atomic<bool> easyMode { true };
+    std::atomic<int> currentProgram { 0 }, voices { 0 }, loading { 0 }; std::atomic<bool> resetPending { false }; std::atomic<float> cpu { 0 }; std::atomic<bool> easyMode { true };
     juce::AudioProcessorValueTreeState apvts; juce::MidiKeyboardState keyState;
     juce::String lastReport, importedName;
     std::atomic<int> mDst[es::kMacros][es::kMacroTargets]; std::atomic<float> mAmt[es::kMacros][es::kMacroTargets];
