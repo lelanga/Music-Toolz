@@ -9,7 +9,7 @@ enum Kind { kFloat, kInt, kChoice, kBool };
 struct PD { const char* id; const char* name; float lo, hi, def; Kind kind; float centre; const char* unit; };
 
 inline const char* const kQuality[3] = { "Eco", "Normal", "HQ" };
-inline const char* const kSrcKind[2] = { "Wavetable", "Sample" };
+inline const char* const kSrcKind[2] = { "Table", "Sample" };
 
 inline juce::StringArray wtChoices()
 {
@@ -32,13 +32,13 @@ inline const std::vector<PD>& defs()
     B ("bOn", "B On", false); C ("bWt", "B Wavetable", es::kBuiltinCount + 1, 1);
     F ("bPos", "B Position", 0, 1, 0, "%"); F ("bLvl", "B Level", 0, 1, 0.6f, "%"); I ("bTune", "B Tune", -24, 24, 0, " st"); F ("bFine", "B Fine", -100, 100, 0, " ct");
     I ("uni", "Unison Voices", 1, 7, 1); F ("uniDet", "Unison Detune", 0, 100, 18, " ct"); F ("uniSpr", "Unison Spread", 0, 1, 0.6f, "%");
-    F ("sub", "Sub", 0, 1, 0, "%"); F ("noise", "Noise", 0, 1, 0, "%");
+    F ("sub", "Sub", 0, 1, 0, "%"); C ("subWave", "Sub Wave", 4, 0); C ("subOct", "Sub Octave", 2, 0); F ("noise", "Noise", 0, 1, 0, "%");
     C ("fType", "Filter Type", 6, 1); F ("cutoff", "Cutoff", 20, 20000, 9000, "Hz", 1000); F ("res", "Resonance", 0, 1, 0.15f, "%");
     F ("fDrive", "Filter Drive", 0, 1, 0, "%"); F ("fEnv", "Filter Env Amount", -1, 1, 0, "%"); F ("keytrk", "Key Track", 0, 1, 0, "%");
     F ("aA", "Amp Attack", 0.001f, 10, 0.004f, "s", 0.25f); F ("aD", "Amp Decay", 0.002f, 10, 0.3f, "s", 0.4f); F ("aS", "Amp Sustain", 0, 1, 0.8f, "%"); F ("aR", "Amp Release", 0.002f, 12, 0.25f, "s", 0.4f);
     F ("eA", "Env2 Attack", 0.001f, 10, 0.01f, "s", 0.25f); F ("eD", "Env2 Decay", 0.002f, 10, 0.4f, "s", 0.4f); F ("eS", "Env2 Sustain", 0, 1, 0, "%"); F ("eR", "Env2 Release", 0.002f, 12, 0.3f, "s", 0.4f);
-    F ("l1Rate", "LFO 1 Rate", 0.02f, 30, 2, "Hz", 2); C ("l1Shape", "LFO 1 Shape", 5, 0);
-    F ("l2Rate", "LFO 2 Rate", 0.02f, 30, 0.5f, "Hz", 2); C ("l2Shape", "LFO 2 Shape", 5, 1);
+    F ("l1Rate", "LFO 1 Rate", 0.02f, 30, 2, "Hz", 2); C ("l1Shape", "LFO 1 Shape", 5, 0); C ("l1Sync", "LFO 1 Sync", es::kNumSync, 0);
+    F ("l2Rate", "LFO 2 Rate", 0.02f, 30, 0.5f, "Hz", 2); C ("l2Shape", "LFO 2 Shape", 5, 1); C ("l2Sync", "LFO 2 Sync", es::kNumSync, 0);
     for (int s = 1; s <= es::kSlots; ++s)
     {
         static std::vector<std::string> keep; keep.reserve (64);
@@ -49,8 +49,11 @@ inline const std::vector<PD>& defs()
         C (keep[b].c_str(), keep[b + 1].c_str(), es::kNumSrc, 0); C (keep[b + 2].c_str(), keep[b + 3].c_str(), es::kNumDst, 0); F (keep[b + 4].c_str(), keep[b + 5].c_str(), -1, 1, 0, "%");
     }
     F ("mac1", "Macro 1", 0, 1, 0, "%"); F ("mac2", "Macro 2", 0, 1, 0, "%"); F ("mac3", "Macro 3", 0, 1, 0, "%"); F ("mac4", "Macro 4", 0, 1, 0, "%");
-    I ("poly", "Polyphony", 1, 16, 8); B ("mono", "Mono / Legato", false); F ("glide", "Glide", 0, 2000, 0, "ms", 200); I ("bend", "Bend Range", 0, 24, 2, " st");
-    F ("mDrive", "Drive", 0, 1, 0, "%"); F ("chorus", "Chorus", 0, 1, 0, "%"); F ("dly", "Delay Mix", 0, 1, 0, "%"); F ("dlyT", "Delay Time", 20, 1200, 320, "ms", 300);
+    I ("poly", "Polyphony", 1, 16, 8); B ("mono", "Mono / Legato", false); F ("glide", "Glide", 0, 2000, 0, "ms", 200); C ("glideMode", "Glide Mode", 2, 0); I ("bend", "Bend Range", 0, 24, 2, " st");
+    F ("pEnv", "Pitch Env Amount", -24, 24, 0, " st"); F ("pEnvT", "Pitch Env Time", 0.005f, 2, 0.15f, "s", 0.2f);
+    F ("vibD", "Vibrato Depth", 0, 200, 0, " ct"); F ("vibR", "Vibrato Rate", 0.1f, 12, 5, "Hz", 4); F ("vibF", "Vibrato Fade-in", 0, 3, 0.3f, "s", 0.5f);
+    B ("mpe", "MPE", false); I ("mpeBend", "MPE Bend Range", 1, 96, 48, " st"); F ("mpeP", "MPE Pressure", -1, 1, 0.4f, "%"); F ("mpeS", "MPE Slide", -1, 1, 0.5f, "%");
+    F ("mDrive", "Drive", 0, 1, 0, "%"); F ("chorus", "Chorus", 0, 1, 0, "%"); F ("dly", "Delay Mix", 0, 1, 0, "%"); F ("dlyT", "Delay Time", 20, 1200, 320, "ms", 300); C ("dlySync", "Delay Sync", es::kNumSync, 0);
     F ("dlyFb", "Delay Feedback", 0, 0.9f, 0.35f, "%"); F ("rev", "Reverb Mix", 0, 1, 0, "%"); F ("revSz", "Reverb Size", 0, 1, 0.5f, "%");
     F ("width", "Width", 0, 200, 100, "%"); F ("bassMono", "Bass Mono", 0, 300, 0, "Hz"); F ("vol", "Volume", -36, 6, -6, "dB");
     B ("autoLvl", "Auto Level", true); C ("quality", "Quality", 3, 1);
@@ -64,6 +67,10 @@ inline juce::StringArray choicesFor (const juce::String& id)
     if (id == "aSrc") { for (auto* s : kSrcKind) a.add (s); return a; }
     if (id == "fType") { for (auto* s : es::kFilterNames) a.add (s); return a; }
     if (id == "l1Shape" || id == "l2Shape") { for (auto* s : es::kLfoShapes) a.add (s); return a; }
+    if (id == "subWave") { for (auto* s : es::kSubWaves) a.add (s); return a; }
+    if (id == "subOct") { for (auto* s : es::kSubOcts) a.add (s); return a; }
+    if (id == "glideMode") { for (auto* s : es::kGlideModes) a.add (s); return a; }
+    if (id.endsWith ("Sync")) { for (auto* s : es::kSyncNames) a.add (s); return a; }
     if (id == "quality") { for (auto* s : kQuality) a.add (s); return a; }
     if (id.endsWith ("Src") && id.startsWithChar ('m')) { for (auto* s : es::kSrcNames) a.add (s); return a; }
     if (id.endsWith ("Dst") && id.startsWithChar ('m')) { for (auto* s : es::kDstNames) a.add (s); return a; }

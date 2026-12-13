@@ -185,12 +185,19 @@ int main()
     {
         const auto shot = [&] (bool easy, const char* file)
         {
-            p.setCurrentProgram (10); p.easyMode = easy; std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setSize (1300, 840);
+            p.setCurrentProgram (10); p.easyMode = easy; std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); ed->setSize (1400, 880);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
             auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f); juce::PNGImageFormat png;
             juce::File out (juce::String ("/tmp/shots/") + file); out.getParentDirectory().createDirectory(); out.deleteFile(); juce::FileOutputStream os (out); png.writeImageToStream (img, os);
         };
         shot (true, "easy.png"); shot (false, "expert.png"); check (true, "editor screenshots written");
+        for (bool easy : { true, false })
+        {
+            p.setCurrentProgram (10); p.easyMode = easy; std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+            auto issues = eezy::uiqa::run (*ed, static_cast<SynthEditor&> (*ed).contentForQa(), 1400, 880, { 0.6, 1.0, 1.5, 2.0 });
+            for (auto& i : issues) std::printf ("   UI-QA: %s\n", i.toRawUTF8());
+            check (issues.isEmpty(), juce::String (easy ? "UI QA (Easy)" : "UI QA (Expert)") + ": no clipping/overlap/gaps/truncation at 60-200%");
+        }
     }
     std::printf ("\n%s\n", fails ? "SOME TESTS FAILED" : "ALL PLUGIN TESTS PASSED");
     return fails;

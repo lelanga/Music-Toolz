@@ -36,3 +36,6 @@ The bundle is rebuilt automatically from the newest release of each plug-in when
 ![EEzy Comp](EEzyComp/docs/eezy-comp.png)
 ![EEzy Q](EEzyQ/docs/eezy-q.png)
 ![EEzy FM](EEzyFM/docs/eezy-fm.png)
+
+
+**Changelogs:** each plug-in folder has a `CHANGELOG.md` (newest first), updated with every change.

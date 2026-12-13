@@ -107,8 +107,7 @@ struct Wavetable
 
 // ---- Built-in tables, generated from spectra (original designs) -------------------------------------
 constexpr int kBuiltinCount = 12;
-inline const char* const kBuiltinNames[kBuiltinCount] = { "Basic Morph", "Saw Stack", "PWM", "Organ Bars", "Vocal Vowels", "Glass Bell",
-                                                         "Digital Edge", "Strings Comb", "Growl", "Noise Pad", "Pluck Decay", "Hollow Reed" };
+inline const char* const kBuiltinNames[kBuiltinCount] = { "Basic", "Saw Stack", "PWM", "Organ", "Vowels", "Glass", "Digital", "Strings", "Growl", "Noise Pad", "Pluck", "Reed" };
 
 inline std::shared_ptr<Wavetable> makeBuiltin (int id, int nFrames = 48)
 {

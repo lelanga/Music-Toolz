@@ -1,6 +1,6 @@
 # EEzy Synth
 
-**by lelanga · EEzy Plugins**: a free, original, very light wavetable + sample synthesizer for macOS and Windows that can **load other synths' sounds** (Vital presets, wavetables, samples, SFZ) and **match recordings** of sounds from synths like Serum and Diva. Two wavetable oscillators with up to 7-voice unison, 12 built-in morphing wavetables, sample/SFZ playback, six filters, two LFOs, a 6-slot mod matrix, four auto-mapped macros, chorus/delay/reverb, **Easy and Expert modes**, 27 presets.
+**by lelanga · EEzy Plugins**: a free, original, very light wavetable + sample synthesizer for macOS and Windows that can **load other synths' sounds** (Vital presets, wavetables, samples, SFZ) and **match recordings** of sounds from synths like Serum and Diva. Two wavetable oscillators with up to 7-voice unison, 12 built-in morphing wavetables, sample/SFZ playback, six filters, two LFOs, a 6-slot mod matrix, four auto-mapped macros, sub layer, MPE, glide and pitch FX, tempo-synced delay and LFOs, a live synced waveform display, chorus/delay/reverb, **Easy and Expert modes**, 27 presets.
 
 ![EEzy Synth, Easy mode](docs/eezy-synth.png)
 ![EEzy Synth, Expert mode](docs/eezy-synth-expert.png)
@@ -51,6 +51,19 @@ The plug-in is installed to `C:\Program Files\Common Files\VST3\EEzy Synth.vst3`
 - **Easy mode**: preset browser, wavetable and Position, unison Voices/Detune, Brightness, Resonance, Attack/Release, four macros (Tone, Motion, Space, Edge), Reverb, Width, Volume and an on-screen keyboard. Everything else keeps working underneath.
 - **Expert mode**: all of it. Osc A/B (wavetable, position, level, tune, fine), unison/sub/noise, filter (LP12, LP24, HP12, Band, Notch, Ladder) with drive, env amount and key track, amp and second envelope, two LFOs (sine, triangle, saw, square, S&H), 6-slot mod matrix (LFO/envelopes/velocity/mod wheel/key/random/macros to cutoff, resonance, positions, pitch, level, pan, detune, drive, FX mixes), effects, voice settings (polyphony, mono/legato, glide, bend, quality) and output (width, bass mono, volume, auto level).
 - The mode is saved with the project (not automatable). Both modes edit the same parameters.
+
+## Playing features (1.1)
+
+| Feature | Details |
+|---|---|
+| **Live waveform** | Wavetable view moves with the real modulated position; a triggered scope of the output is locked to the note so it holds still. |
+| **Sub layer** | Sine, triangle, square, saw (band-limited), -1/-2 octaves. |
+| **MPE** | Turn on *MPE*: per-note pitch bend (range up to 96 st, default 48), pressure to brightness, slide (CC74) to wavetable position; Pressure/Slide are also mod sources. Mono mode is ignored while MPE is on. |
+| **Glide** | Always or Legato, in poly and mono. |
+| **Pitch FX** | Pitch envelope (+/-24 st) and vibrato with fade-in. |
+| **Tempo sync** | Delay and both LFOs, 4 bars to 1/32 plus dotted and triplets; follows host BPM and bar position. |
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Smart features
 
