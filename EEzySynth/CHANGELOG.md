@@ -2,6 +2,11 @@
 
 Newest first. Updated with every change and release.
 
+## 1.1.2 - 2026-12-13
+- **Fix (macOS): silent or frozen presets.** The Basic and PWM built-in wavetables were built with `std::polar` using negative amplitudes. Apple's C++ library returns NaN for that, so on Mac every patch using those tables (for example Sub Bass, Warm Pad and Tine Keys) put out NaN. In 1.1.0 that latched the output (the preset-switch freeze). In 1.1.1 the new safety check muted it. The tables are now computed directly. This was the root cause of the 1.1.0 freeze.
+- Quality menu shows "Eco / Std / HQ" so it fits its box with macOS fonts (UI QA).
+- Test: every built-in wavetable is finite at every frame and mip level.
+
 ## 1.1.1 - 2026-12-13
 - **Fix: freeze / no sound after switching presets.** A patch change sets ~150 parameters one by one while the host keeps playing. The audio thread now stays silent during the switch and then resets voices and effects once. Before, a non-finite value could get into the voice envelope and the effect buffers and stay there. The output was then stuck at a constant +1.0 (DC): no sound, voices that never ended, and a flat scope line.
 - **Self-heal**: if a non-finite sample ever appears in the voices or the master, the engine resets itself instead of latching it.

@@ -122,7 +122,8 @@ inline std::shared_ptr<Wavetable> makeBuiltin (int id, int nFrames = 48)
         const auto put = [&] (int h, double amp, double phase) // amp in sine amplitude
         {
             if (h < 1 || h > 300) return;
-            const std::complex<double> v = std::polar (amp * kN / 2.0, phase - kPi / 2.0);
+            // not std::polar: libc++ (macOS) returns NaN for a negative magnitude, and some tables use signed amplitudes
+            const double r = amp * kN / 2.0, ph = phase - kPi / 2.0; const std::complex<double> v (r * std::cos (ph), r * std::sin (ph));
             X[(size_t) h] += v; X[(size_t) (kN - h)] += std::conj (v);
         };
         if (id == 0) // sine -> triangle -> saw -> square

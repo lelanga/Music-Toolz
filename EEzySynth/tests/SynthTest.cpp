@@ -41,6 +41,17 @@ int main()
     SynthProcessor p; p.setPlayConfigDetails (0, 2, 48000, 512); p.prepareToPlay (48000, 512);
     float pk; bool fin; double rms;
 
+    // 0. every built-in wavetable is finite at every frame and mip level (1.1.2: std::polar gave NaN on macOS)
+    {
+        int bad = 0;
+        for (int i = 0; i < es::kBuiltinCount; ++i)
+        {
+            auto t = es::makeBuiltin (i);
+            for (int f = 0; f < t->frames; ++f) for (int l = 0; l < es::kLevels; ++l)
+            { const float* d = t->table (f, l); for (int k = 0; k < t->size[(size_t) l]; ++k) if (! std::isfinite (d[k])) { ++bad; break; } }
+        }
+        check (bad == 0, "built-in wavetables finite (all frames, all mip levels)");
+    }
     // 1. every factory preset: renders, finite, audible, safe level
     {
         int bad = 0, silent = 0, loud = 0; double minR = 9, maxR = 0;
