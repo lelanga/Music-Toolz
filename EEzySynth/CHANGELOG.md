@@ -2,6 +2,12 @@
 
 Newest first. Updated with every change and release.
 
+## 1.1.1 - 2026-12-13
+- **Fix: freeze / no sound after switching presets.** A patch change sets ~150 parameters one by one while the host keeps playing. The audio thread now stays silent during the switch and then resets voices and effects once. Before, a non-finite value could get into the voice envelope and the effect buffers and stay there. The output was then stuck at a constant +1.0 (DC): no sound, voices that never ended, and a flat scope line.
+- **Self-heal**: if a non-finite sample ever appears in the voices or the master, the engine resets itself instead of latching it.
+- **Fix: factory presets' mod-matrix routings were ignored** (stored under the wrong key). Presets such as Tine Keys (velocity to cutoff) now load their modulation as designed.
+- Tests: switching presets while notes are held, switching from a second thread during playback, recovery from an injected NaN, preset mod slots applied.
+
 ## 1.1.0 - 2026-12-13
 - **Keyboard** now spans the full window width at every size (C1-C8 key width follows the window).
 - **Live synced waveform**: the wavetable view follows the real, modulated frame position of the newest note (moves with LFOs, envelopes, MPE), and a new triggered oscilloscope of the actual output is locked to the note's period so it stands still while playing.

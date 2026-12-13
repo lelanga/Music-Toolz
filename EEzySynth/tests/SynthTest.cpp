@@ -1,5 +1,6 @@
 #include "../Source/Plugin.cpp"
 #include <cstdio>
+#include <thread>
 
 static int fails = 0;
 static void check (bool ok, const juce::String& what) { std::printf ("%-72s %s\n", what.toRawUTF8(), ok ? "ok" : "FAIL"); fails += ! ok; }
@@ -52,6 +53,49 @@ int main()
         }
         std::printf ("  %d presets, RMS range %.1f .. %.1f dBFS\n", p.getNumPrograms(), 20 * std::log10 (minR), 20 * std::log10 (maxR));
         check (bad == 0, "all factory presets finite"); check (silent == 0, "no silent factory preset"); check (loud == 0, "no preset exceeds 0 dBFS");
+    }
+    // 1b. preset switching in a running instance (no prepareToPlay between, notes held), as a host does it (1.1.1 regression)
+    {
+        SynthProcessor q; q.setPlayConfigDetails (0, 2, 44100, 512); q.prepareToPlay (44100, 512);
+        int dead = 0, badBlocks = 0;
+        for (int i = 0; i < q.getNumPrograms(); ++i)
+        {
+            auto held = chord ({ 48, 60, 64 }); run (q, 8, pk, fin, rms, &held); // old patch still ringing
+            q.setCurrentProgram ((i + 7) % q.getNumPrograms());
+            juce::MidiBuffer off; for (int n : { 48, 60, 64 }) off.addEvent (juce::MidiMessage::noteOff (1, n), 0);
+            run (q, 2, pk, fin, rms, &off); if (! fin) ++badBlocks;
+            auto m = chord ({ 48, 55, 60, 64 }); run (q, 60, pk, fin, rms, &m); // same chord as test 1 (Noise Rise swells slowly)
+            if (! fin || pk > 1.0001f) ++badBlocks; if (rms < 0.002) { ++dead; std::printf ("   dead after switch: %s\n", q.getProgramName ((i + 7) % q.getNumPrograms()).toRawUTF8()); }
+        }
+        check (badBlocks == 0 && dead == 0, "preset switch while playing: every next note plays, finite");
+        // switch from a second thread while the audio thread renders and plays notes
+        std::atomic<bool> stop { false }; std::atomic<int> nonFinite { 0 }; std::atomic<int> blocks { 0 };
+        std::thread audio ([&]
+        {
+            juce::AudioBuffer<float> b (2, 256); int k = 0;
+            while (! stop)
+            {
+                juce::MidiBuffer m;
+                if (k % 24 == 0) for (int n : { 48, 55, 60, 64 }) m.addEvent (juce::MidiMessage::noteOn (1, n, 0.8f), k % 7);
+                if (k % 24 == 17) for (int n : { 48, 55, 60, 64 }) m.addEvent (juce::MidiMessage::noteOff (1, n), 3);
+                q.processBlock (b, m); ++k; ++blocks;
+                for (int c = 0; c < 2; ++c) for (int s = 0; s < 256; ++s) if (! std::isfinite (b.getSample (c, s)) || std::fabs (b.getSample (c, s)) > 1.0001f) { ++nonFinite; c = 2; break; }
+            }
+        });
+        for (int round = 0; round < 6; ++round) for (int i = 0; i < q.getNumPrograms(); ++i) { q.setCurrentProgram (i); std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        stop = true; audio.join();
+        q.setCurrentProgram (15); auto m = chord ({ 60 }); run (q, 30, pk, fin, rms, &m);
+        check (nonFinite == 0 && blocks > 100, "preset switch from another thread during playback: no bad samples (" + juce::String (blocks.load()) + " blocks)");
+        check (fin && rms > 0.01 && q.loading.load() == 0, "plays normally after concurrent switching (Tine Keys rms " + juce::String (rms, 3) + ")");
+        check (juce::roundToInt (q.getParam ("m1Src")) == 5 && juce::roundToInt (q.getParam ("m1Dst")) == 1, "factory preset mod-matrix slots are applied");
+        // self-heal: a non-finite sample inside the engine must not latch the output (it used to stick at DC)
+        es::Engine e; e.prepare (44100, 512); e.p.revMix = 0.4f; e.p.delayMix = 0.3f; std::vector<float> L (512), R (512);
+        auto tbl = es::makeBuiltin (0); e.setTables (tbl.get(), tbl.get());
+        e.noteOn (60, 0.8f); e.p.aS = std::numeric_limits<float>::quiet_NaN(); // NaN envelope: voice never dies, output used to latch at +1.0
+        for (int k = 0; k < 10; ++k) e.render (L.data(), R.data(), 512);
+        bool healed = std::isfinite (L[0]) && std::fabs (L[0]) < 0.5f && e.activeVoices() == 0; e.p.aS = 0.8f; e.noteOn (60, 0.8f); double en = 0;
+        for (int k = 0; k < 20; ++k) { e.render (L.data(), R.data(), 512); for (int s = 0; s < 512; ++s) { healed &= std::isfinite (L[(size_t) s]) && std::fabs (L[(size_t) s]) < 1.0f; en += (double) L[(size_t) s] * L[(size_t) s]; } }
+        check (healed && en > 1.0, "engine recovers from a non-finite sample (no DC latch)");
     }
     // 2. wavetable import with clm chunk (4 frames x 2048) -> exact frames
     {
