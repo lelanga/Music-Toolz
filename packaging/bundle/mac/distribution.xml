@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>EEzy Plugins Bundle</title>
+    <welcome file="welcome.html"/>
+    <conclusion file="conclusion.html"/>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <allowed-os-versions><os-version min="12.0"/></allowed-os-versions>
+    <domains enable_localSystem="true"/>
+    <choices-outline><line choice="default"><line choice="com.eezyplugins.bundle"/></line></choices-outline>
+    <choice id="default"/>
+    <choice id="com.eezyplugins.bundle" visible="false"><pkg-ref id="com.eezyplugins.bundle"/></choice>
+    <pkg-ref id="com.eezyplugins.bundle" version="@VER@" onConclusion="none">component.pkg</pkg-ref>
+</installer-gui-script>

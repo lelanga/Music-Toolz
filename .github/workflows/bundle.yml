@@ -1,0 +1,125 @@
+name: EEzy Bundle
+
+# Builds one installer per OS (macOS .pkg, Windows .exe) containing the newest release of every
+# EEzy plug-in. Runs whenever a plug-in workflow finishes on main, weekly, and on demand.
+# Publishes "bundle-v<ver>" and refreshes the rolling "bundle-latest" release (stable download links).
+on:
+  workflow_run:
+    workflows: ["EEzy FM", "EEzy Q", "EEzy Comp", "EEzy L", "EEzy SAT", "EEzy CLIP", "EEzy Stereo", "EEzy Synth", "EEzy Kick"]
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ["packaging/bundle/**", ".github/workflows/bundle.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild even if no plug-in version changed"
+        type: boolean
+        default: false
+
+concurrency:
+  group: eezy-bundle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.cmp.outputs.changed }}
+      version: ${{ steps.cmp.outputs.version }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Resolve newest plug-in releases
+        run: bash packaging/bundle/resolve.sh dist
+      - name: Compare with the published bundle
+        id: cmp
+        run: |
+          N=$(gh release list --limit 300 --json tagName --jq '[.[]|select(.tagName|startswith("bundle-v"))]|length')
+          echo "version=1.$((N + 1))" >> "$GITHUB_OUTPUT"
+          rm -rf prev && mkdir prev
+          if gh release download bundle-latest -p MANIFEST.txt -D prev 2>/dev/null \
+             && diff -q prev/MANIFEST.txt dist/MANIFEST.txt >/dev/null \
+             && [ "${{ inputs.force }}" != "true" ] && [ "${{ github.event_name }}" != "push" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"; echo "Bundle already up to date"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.cmp.outputs.changed == 'true'
+        with:
+          name: plugin-zips
+          path: dist
+
+  macos:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: plugin-zips, path: dist }
+      - name: Build .pkg
+        run: |
+          mkdir -p out
+          bash packaging/bundle/mac/build_pkg.sh dist/mac "${{ needs.resolve.outputs.version }}" out/EEzy-Plugins-Bundle-macOS.pkg
+      - uses: actions/upload-artifact@v4
+        with: { name: bundle-macos, path: out/*.pkg }
+
+  windows:
+    needs: resolve
+    if: needs.resolve.outputs.changed == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: plugin-zips, path: dist }
+      - name: Build installer
+        shell: pwsh
+        run: ./packaging/bundle/windows/build.ps1 -Zips dist/win -Version "${{ needs.resolve.outputs.version }}" -Out out
+      - uses: actions/upload-artifact@v4
+        with: { name: bundle-windows, path: out/*.exe }
+
+  release:
+    needs: [resolve, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: plugin-zips, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { pattern: bundle-*, path: out, merge-multiple: true }
+      - name: Publish
+        run: |
+          VER="${{ needs.resolve.outputs.version }}"
+          B="https://github.com/${{ github.repository }}/releases/download/bundle-latest"
+          {
+            echo "One installer per OS with every EEzy plug-in. Bundle v$VER."
+            echo; echo "| Plug-in | Version |"; echo "|---|---|"
+            while read -r s v; do echo "| $s | $v |"; done < dist/MANIFEST.txt
+            echo; echo "- **macOS:** \`EEzy-Plugins-Bundle-macOS.pkg\` (AU + VST3, user install in ~/Library/Audio/Plug-Ins). Unsigned: right-click, Open (or System Settings, Privacy & Security, Open Anyway)."
+            echo "- **Windows:** \`EEzy-Plugins-Bundle-Windows-Setup.exe\` (VST3 to Common Files\\VST3). Unsigned: SmartScreen, More info, Run anyway."
+          } > notes.md
+          cp dist/MANIFEST.txt out/MANIFEST.txt
+          gh release create "bundle-v$VER" out/* --repo "${{ github.repository }}" --target "$GITHUB_SHA" \
+            --title "EEzy Bundle v$VER" --notes-file notes.md --latest=false
+          if gh release view bundle-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload bundle-latest out/* --repo "${{ github.repository }}" --clobber
+            gh release edit bundle-latest --repo "${{ github.repository }}" --title "EEzy Bundle (latest)" --notes-file notes.md
+          else
+            gh release create bundle-latest out/* --repo "${{ github.repository }}" --target "$GITHUB_SHA" \
+              --title "EEzy Bundle (latest)" --notes-file notes.md --latest=false
+          fi
