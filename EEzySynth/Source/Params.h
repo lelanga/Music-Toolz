@@ -8,7 +8,7 @@ namespace sy
 enum Kind { kFloat, kInt, kChoice, kBool };
 struct PD { const char* id; const char* name; float lo, hi, def; Kind kind; float centre; const char* unit; };
 
-inline const char* const kQuality[3] = { "Eco", "Normal", "HQ" };
+inline const char* const kQuality[3] = { "Eco", "Std", "HQ" };
 inline const char* const kSrcKind[2] = { "Table", "Sample" };
 
 inline juce::StringArray wtChoices()
