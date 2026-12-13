@@ -58,7 +58,7 @@ public:
         for (size_t c = 0; c < 2; ++c) { hp[c].reset(); mud[c].reset(); sub[c].reset(); air[c].reset(); sp1[c].reset(); sp2[c].reset(); dc[c] = 0; dcx[c] = 0; tapeLp[c] = 0; }
         envF = envS = 0; sideLp = 0; trigEnv = 0; armed = true; hold = 0; pIn = pOut = 0; agGain = 1.0f; shGain = 1.0f;
     }
-    void setSample (const Sample* s) noexcept { smp = s; }
+    void setSample (const Sample* s) noexcept { if (s != smp) smpOn = false; smp = s; } // switching mid-voice drops the old sample layer safely
     void setParams (const Params& np) noexcept
     {
         if (ne (np.hpf, p.hpf) || ne (np.mudDb, p.mudDb) || ne (np.mudHz, p.mudHz) || ne (np.subDb, p.subDb) || ne (np.airDb, p.airDb)

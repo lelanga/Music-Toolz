@@ -189,6 +189,27 @@ int main (int argc, char** argv)
         f.deleteFile();
     }
 
+    std::cout << "[fuzz: random automation in 32-sample sub-blocks]\n";
+    {
+        auto p = make (true);
+        juce::Random rnd (1234);
+        bool okFuzz = true;
+        const auto& ps = p->getParameters();
+        for (int it = 0; it < 3000 && okFuzz; ++it)
+        {
+            for (auto* q : ps) if (rnd.nextInt (4) == 0) q->setValueNotifyingHost (rnd.nextFloat());
+            if (rnd.nextInt (50) == 0) p->setCurrentProgram (rnd.nextInt (35));
+            juce::AudioBuffer<float> b (2, 32);
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < 32; ++i) b.setSample (c, i, rnd.nextFloat() * 1.6f - 0.8f);
+            juce::MidiBuffer m;
+            if (rnd.nextInt (6) == 0) m.addEvent (juce::MidiMessage::noteOn (1, 20 + rnd.nextInt (80), rnd.nextFloat()), rnd.nextInt (32));
+            p->processBlock (b, m);
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < 32; ++i) if (! std::isfinite (b.getSample (c, i)) || std::abs (b.getSample (c, i)) > 1.0001f) okFuzz = false;
+            if (it % 40 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+        }
+        CHECK (okFuzz, "3000 random-automation blocks: finite, never above 0 dBFS, no crash");
+    }
+
     std::cout << "[CPU benchmark, 48 kHz stereo, 512-sample blocks]\n";
     {
         const auto bench = [&] (const char* label, auto setup, bool audioIn, int hitsPerSec)
