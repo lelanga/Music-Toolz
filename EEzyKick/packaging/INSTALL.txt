@@ -1,0 +1,37 @@
+EEzy Kick by lelanga (EEzy Plugins) - installation
+=============================================
+
+macOS (12 Monterey or later, Apple Silicon and Intel)
+-----------------------------------------------------
+1. Unzip the download.
+2. Right-click "Install-Mac.command" > Open > Open.
+   (A plain double-click is blocked by Gatekeeper because the build is not notarized.)
+   Do NOT drag the plug-ins into /Library/Audio/Plug-Ins yourself - macOS blocks
+   downloaded copies there. The installer unblocks and signs them for you.
+3. Restart your DAW or rescan plug-ins.
+
+Installs to ~/Library/Audio/Plug-Ins/VST3 and ~/Library/Audio/Plug-Ins/Components.
+
+Windows 10/11 (64-bit)
+----------------------
+1. Right-click the zip > Extract All.
+2. Double-click "Install-Windows.bat" and accept the administrator prompt.
+   If SmartScreen says "Windows protected your PC", click More info > Run anyway.
+3. Restart your DAW or rescan plug-ins.
+
+Installs to C:\Program Files\Common Files\VST3.
+
+Finding it in your DAW
+----------------------
+Ableton Live: Settings > Plug-Ins > Rescan, then Plug-Ins > EEzy Plugins > EEzy Kick.
+FL Studio: Options > Manage plugins > Find plugins.
+Logic Pro: Instrument slot > AU Instruments > EEzy Plugins > EEzy Kick.
+
+Quick start
+-----------
+Load it as an instrument on a MIDI track, pick a kick preset, play a note (or press Play).
+Drop your own kick .wav on the window to layer, tune and enhance it.
+Easy mode shows the essentials; switch to Expert for every control.
+
+Full guide: https://github.com/lelanga/Music-Toolz/tree/main/EEzyKick#readme
+EEzy Kick is free software under the GNU AGPL v3.

@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.22)
+project(KickTest VERSION 1.0.0 LANGUAGES C CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(JUCE_PATH "" CACHE PATH "JUCE checkout")
+add_subdirectory(${JUCE_PATH} juce EXCLUDE_FROM_ALL)
+juce_add_console_app(KickTest PRODUCT_NAME KickTest)
+target_sources(KickTest PRIVATE KickTest.cpp ../Source/Plugin.cpp)
+target_include_directories(KickTest PRIVATE ../Source ../../Shared)
+target_compile_definitions(KickTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(KickTest PRIVATE juce::juce_audio_utils juce::juce_dsp
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
