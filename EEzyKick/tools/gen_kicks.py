@@ -1,0 +1,111 @@
+#!/usr/bin/env python3
+"""Generates the EEzy Kick factory sample bank (Source/KickBank.h) and presets (Source/KickPresets.h).
+All sounds are synthesised here from scratch (sine/noise/waveshaping): original, nothing sampled from other products.
+Run: python3 tools/gen_kicks.py   (needs numpy)"""
+import gzip, struct, pathlib, numpy as np
+
+FS = 32000
+OUT = pathlib.Path(__file__).resolve().parent.parent / "Source"
+# name, start Hz, end Hz, drop ms, decay ms, sub, click, click Hz, body, drive, clip, len ms
+G = {
+ "House": [
+  ("Warehouse Thump",150,50,40,350,.60,.30,3000,.10,.30,.10,400),("Deep Chicago",120,45,60,450,.70,.20,2500,.15,.20,0,480),
+  ("Tight Club",180,55,25,220,.40,.50,4000,.20,.50,.20,260),("Garage Filter",140,48,50,300,.50,.35,1500,.40,.40,0,330),
+  ("Rubber Drum",110,42,80,600,.80,.10,2000,.05,.60,0,650)],
+ "Techno": [
+  ("Bunker Hammer",200,45,30,280,.50,.60,5000,.20,.70,.30,320),("Industrial Stomp",160,40,45,400,.60,.40,2500,.50,.80,.40,450),
+  ("Dub Chamber",130,38,90,900,.90,.10,1200,.10,.20,0,950),("Mono Pulse",170,50,20,150,.30,.70,6000,.05,.50,.20,200),
+  ("Acid Crush",190,52,35,260,.45,.50,3500,.30,.90,.50,300)],
+ "Trap": [
+  ("Velvet 808",110,40,150,1200,1.0,.10,2000,0,.40,.20,1300),("Hollow Boom",90,36,200,900,.90,.15,1500,.10,.30,.10,950),
+  ("Snap 808",150,45,60,500,.80,.50,3000,.20,.50,.30,550),("Distorted Trap",120,42,80,700,.70,.30,2500,.30,.80,.50,750),
+  ("Lofi Thud",80,40,60,400,.60,.20,1800,.50,.60,.10,420)],
+ "Drum & Bass": [
+  ("Sub Stab",150,45,25,180,.50,.60,5000,.10,.40,.20,220),("Neuro Snap",200,50,20,150,.30,.80,6000,.30,.60,.30,180),
+  ("Rolling Half",120,40,60,380,.70,.30,2000,.20,.30,.10,420),("Clipped Ram",170,48,30,250,.50,.50,3500,.30,.70,.60,280),
+  ("Ghost Punch",140,42,45,300,.40,.40,2800,.40,.50,.10,340)],
+ "Hard": [
+  ("Pitch Hammer",400,50,25,350,.40,.70,5000,.30,.80,.60,400),("Distorted Tail",320,45,40,900,.50,.50,3000,.40,.95,.80,950),
+  ("Reverse Rumble",280,42,70,1100,.60,.30,2000,.50,.90,.90,1150),("Raw Snap",450,55,15,200,.30,.90,6000,.20,.70,.50,240),
+  ("Euphoric Thud",350,60,30,600,.70,.40,2500,.20,.85,.70,650)],
+ "Afro": [
+  ("Log Bounce",100,45,50,500,.80,.15,1500,.20,.25,0,520),("Shaker Thud",120,50,40,350,.60,.20,2000,.30,.20,0,380),
+  ("Deep Log",90,40,70,650,.90,.10,1200,.10,.20,0,700),("Tribal Wood",160,55,25,200,.40,.45,3000,.50,.35,0,230),
+  ("Congo Pulse",130,42,35,420,.70,.30,2500,.25,.40,.05,440)],
+ "Pop & EDM": [
+  ("Festival Boom",150,45,50,400,.70,.50,3500,.20,.60,.50,430),("Future Hit",130,40,60,500,.80,.30,2500,.10,.40,.20,520),
+  ("Pop Studio",120,50,35,250,.50,.40,4000,.10,.30,0,270),("Electro Clip",200,50,20,200,.40,.60,5000,.30,.80,.80,230),
+  ("Sidechain Drop",140,42,70,600,.90,.20,2000,.10,.50,.30,650)],
+}
+
+def band_noise(rng, n, hz, q=1.2):
+    x = rng.standard_normal(n)
+    f = np.fft.rfftfreq(n, 1 / FS) + 1e-9
+    h = np.exp(-0.5 * (np.log2(f / hz) * q * 1.6) ** 2)
+    return np.fft.irfft(np.fft.rfft(x) * h, n)
+
+def lowpass_noise(rng, n, hz):
+    x = rng.standard_normal(n)
+    f = np.fft.rfftfreq(n, 1 / FS)
+    return np.fft.irfft(np.fft.rfft(x) / (1 + (f / hz) ** 4), n)
+
+def render(i, rec):
+    name, st, en, drop, dec, sub, clk, clkhz, body, drv, clp, ln = rec
+    rng = np.random.default_rng(1000 + i)
+    n = int(FS * min(ln, 190) / 1000)
+    t = np.arange(n) / FS
+    f = en + (st - en) * np.exp(-t / (drop / 1000))
+    ph = 2 * np.pi * np.cumsum(f) / FS
+    amp = np.exp(-t / (dec / 1000 / 4.6))
+    amp *= np.minimum(1, t / 0.0006)
+    s = np.sin(ph) + 0.12 * np.sin(3 * ph + 0.4) * np.exp(-t / 0.05)
+    s *= amp * (0.55 + 0.45 * sub)
+    tb = np.sin(2 * ph * 1.01 + 1.3) * np.exp(-t / (dec / 1000 / 4.6 * 0.35)) * body * 0.7
+    nz = lowpass_noise(rng, n, 500 + st * 3) * np.exp(-t / 0.035) * body * 1.6
+    c = band_noise(rng, n, clkhz)
+    c = c / (np.abs(c).max() + 1e-9) * np.exp(-t / 0.0035) * clk * 1.1
+    ping = np.sin(2 * np.pi * clkhz * 0.35 * t) * np.exp(-t / 0.0018) * clk * 0.5
+    x = s + tb + nz + c + ping
+    g = 1 + drv * 6
+    x = np.tanh(g * x) / np.tanh(g)
+    if clp > 0:
+        u = np.clip(x * (1 + clp * 3), -1, 1)
+        x = 1.5 * u - 0.5 * u ** 3
+    k = int(0.02 * FS)
+    x[-k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    x -= np.convolve(x, np.ones(256) / 256, "same") * 0  # no-op placeholder (DC handled below)
+    x -= x.mean() * np.linspace(0, 1, n) ** 0  # remove DC
+    x *= 0.89 / np.abs(x).max()
+    return np.round(x * 32767).astype(np.int16)
+
+samples, names, rows = [], [], []
+idx = 0
+for genre, lst in G.items():
+    for rec in lst:
+        samples.append(render(idx, rec)); names.append(rec[0]); rows.append((genre, rec)); idx += 1
+
+blob = struct.pack("<H", len(samples)) + b"".join(struct.pack("<H", len(s)) for s in samples)
+for s in samples:
+    d = np.diff(s.astype(np.int32), prepend=0)
+    blob += d.astype("<i2").tobytes()
+gz = gzip.compress(blob, 9, mtime=0)
+with open(OUT / "KickBank.h", "w") as fh:
+    fh.write("// Generated by tools/gen_kicks.py - original synthesised kick bank (32 kHz, 16-bit, delta + gzip).\n#pragma once\n#include <cstddef>\n#include <cstdint>\nnamespace kickbank\n{\n")
+    fh.write(f"constexpr int kCount = {len(samples)};\nconstexpr double kRate = {FS}.0;\nconstexpr size_t kSize = {len(gz)};\n")
+    fh.write("inline const char* const kNames[kCount] = {" + ",".join(f'"{n}"' for n in names) + "};\n")
+    fh.write("inline const uint8_t kData[kSize] = {" + ",".join(str(b) for b in gz) + "};\n}\n")
+
+def pre(i, genre, rec):
+    name, st, en, drop, dec, sub, clk, clkhz, body, drv, clp, ln = rec
+    p = dict(sEnd=en, sStart=st, drop=drop, decay=dec, subLvl=round(0.55 + 0.4 * sub, 2), clickLvl=round(clk * 0.8, 2), clickHz=clkhz,
+             bodyLvl=round(body * 0.8, 2), drive=round(drv * 0.85, 2), clip=round(clp * 0.6, 2), smpSel=i + 2, smpLvl=0.55, smpSplit=round(en * 2.2),
+             clickDec=round(2 + 4 * (1 - clk), 1), curve=0.5 if genre != "Trap" else 0.2, human=0.1,
+             tAtk=0.2 if genre in ("Techno", "Hard") else 0.0, satType=0 if drv < .6 else 1)
+    if genre == "Hard": p.update(width=0.9, airDb=2.0)
+    if genre in ("Afro", "House"): p.update(mudDb=-2.0, mudHz=280)
+    if genre == "Trap": p.update(keyMode=2, keyRoot=0, keyScale=2)
+    return f'{{"{name}","{genre}","' + ";".join(f"{k}={v}" for k, v in p.items()) + '"}'
+with open(OUT / "KickPresets.h", "w") as fh:
+    fh.write("// Generated by tools/gen_kicks.py. Sample slot smpSel = 2 + bank index.\n#pragma once\nnamespace kickpresets\n{\nstruct Entry { const char* name; const char* genre; const char* values; };\n")
+    fh.write("inline const Entry kList[] = {\n" + ",\n".join(pre(i, g, r) for i, (g, r) in enumerate(rows)) + "\n};\n}\n")
+print(len(samples), "samples", len(gz), "bytes gz")
