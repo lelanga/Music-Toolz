@@ -5,7 +5,7 @@ name: EEzy Bundle
 # Publishes "bundle-v<ver>" and refreshes the rolling "bundle-latest" release (stable download links).
 on:
   workflow_run:
-    workflows: ["EEzy FM", "EEzy Q", "EEzy Comp", "EEzy L", "EEzy SAT", "EEzy CLIP", "EEzy Stereo", "EEzy Synth", "EEzy Kick"]
+    workflows: ["EEzy FM", "EEzy Q", "EEzy Comp", "EEzy L", "EEzy SAT", "EEzy CLIP", "EEzy Stereo", "EEzy Synth", "EEzy Kick", "EEzy Log Drum"]
     types: [completed]
     branches: [main]
   push:

@@ -5,7 +5,7 @@ set -euo pipefail
 OUT="${1:?usage: resolve.sh <outdir>}"
 REPO="${GITHUB_REPOSITORY:-lelanga/Music-Toolz}"
 # slug|tag prefix (the tag is <prefix><version>)
-PLUGINS=("fm|v" "q|eezyq-v" "comp|eezycomp-v" "l|eezyl-v" "sat|eezysat-v" "clip|eezyclip-v" "stereo|eezystereo-v" "synth|eezysynth-v" "kick|eezykick-v")
+PLUGINS=("fm|v" "q|eezyq-v" "comp|eezycomp-v" "l|eezyl-v" "sat|eezysat-v" "clip|eezyclip-v" "stereo|eezystereo-v" "synth|eezysynth-v" "kick|eezykick-v" "logdrum|eezylogdrum-v")
 
 mkdir -p "$OUT/mac" "$OUT/win"
 : > "$OUT/MANIFEST.txt"
